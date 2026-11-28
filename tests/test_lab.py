@@ -33,6 +33,10 @@ EXPECTED = {
         # El OpenAPI exige auth y responde sin ella (contenido poco sensible).
         ("UNAUTHENTICATED_ACCESS", "GET /workshop/api/shop/return_qr_code"),
     },
+    "juice-shop": {
+        ("BOLA", "GET /rest/basket/{id}"),
+        ("BFLA", "GET /api/Users"),
+    },
 }
 # Solo aparecen la primera vez tras make lab-reset: cambian estado y no se
 # repiten en la siguiente ejecución sin resetear (DELETE destructivo, cupón
@@ -52,7 +56,7 @@ def _up(url: str) -> bool:
         return False
 
 
-@pytest.mark.parametrize("name", ["vampi", "crapi"])
+@pytest.mark.parametrize("name", ["vampi", "crapi", "juice-shop"])
 async def test_lab(name):
     targets = load_targets("targets.yaml")
     if not _up(targets.by_name(name).base_url):

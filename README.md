@@ -78,9 +78,9 @@ solo cuenta si se reproduce; se mide la tasa de falsos positivos.
 |----------|-----------|------------------|------------|--------|
 | VAmPI | 6 (3 BOLA, 1 BFLA, 1 acceso sin auth, 1 mass assignment) | 0 | 93 | ~5 s |
 | crAPI | 7 (2 BOLA, 2 BFLA, 2 acceso sin auth, 1 carrera) | 0 | 183 | ~6 s |
+| Juice Shop | 2 (1 BOLA de cesta, 1 BFLA en `/api/Users`) | 0 | 30 | ~2 s |
 
-Detalle, reproducción y matices en [`HANDOFF.md`](HANDOFF.md). Juice Shop está
-levantado como objetivo adicional; aún no trae invariantes de ejemplo.
+Detalle, reproducción y matices en [`HANDOFF.md`](HANDOFF.md).
 
 ## Limitaciones
 

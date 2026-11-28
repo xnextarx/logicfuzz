@@ -99,6 +99,10 @@ sin aprobación explícita. SARIF y una GitHub Action de ejemplo.
   publica `latest`.
 - **JWKS de crAPI** se descarga en `make lab-keys` en lugar de versionarlo.
 - **Puertos**: VAmPI en 5002 (el 5000 suele estar ocupado).
+- **Juice Shop sin OpenAPI oficial**: se escribe a mano un OpenAPI mínimo
+  (`examples/juice-shop/openapi.json`) con los endpoints bajo prueba. Los ids
+  de cesta (admin=1, jim=2, bender=3) son estables en un contenedor recién
+  arrancado y van como literales en la config.
 - Los tests que necesitan los laboratorios llevan la marca `lab` y no corren
   en `make test`; se ejecutan con `make test-lab`.
 
@@ -140,6 +144,7 @@ sin aprobación explícita. SARIF y una GitHub Action de ejemplo.
 |----------|-----------|------------|------------------|------------|--------|
 | VAmPI | 5 | 5 | 0 | 90 | 4.7 s |
 | crAPI | 5 (+1 destructivo) | 5 (+1 en la primera ejecución) | 0 | 153 | 8.1 s |
+| Juice Shop | 2 | 2 (1 BOLA de cesta, 1 BFLA en `/api/Users`) | 0 | 30 | 1.5 s |
 
 El +1 de crAPI es `DELETE /identity/api/v2/admin/videos/{video_id}` con un
 usuario normal: borra el vídeo, así que solo se observa tras `make lab-reset`.

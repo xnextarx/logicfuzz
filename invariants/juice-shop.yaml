@@ -1,0 +1,14 @@
+invariants:
+  - id: basket-owner-only
+    rule: owner_only
+    endpoints: ["GET /rest/basket/{id}"]
+    roles: [admin]           # un admin puede ver cualquier cesta; un usuario no
+    severity: high
+    description: La cesta de la compra solo la ve su dueño (IDOR clásico de Juice Shop).
+
+  - id: user-list-admin-only
+    rule: role_required
+    roles: [admin]
+    endpoints: ["GET /api/Users"]
+    severity: high
+    description: El listado completo de usuarios es una función de administración.

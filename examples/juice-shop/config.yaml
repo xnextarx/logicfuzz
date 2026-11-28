@@ -1,0 +1,35 @@
+# logicfuzz contra OWASP Juice Shop (laboratorio local, ver docker-compose.yml).
+# Credenciales de laboratorio públicas; solo valen contra el contenedor local.
+# Los ids de cesta (bid) son estables en un contenedor recién arrancado:
+# admin=1, jim=2, bender=3. Si reinicias Juice Shop y cambian, ajústalos.
+target: juice-shop
+openapi: openapi.json
+invariants: ../../invariants/juice-shop.yaml
+
+users:
+  - name: jim
+    role: user
+    login:
+      path: /rest/user/login
+      json: {email: jim@juice-sh.op, password: "${JUICE_JIM_PASSWORD:-ncc-1701}"}
+      token_path: authentication.token
+    objects:
+      id: "2"
+
+  - name: bender
+    role: user
+    login:
+      path: /rest/user/login
+      json: {email: bender@juice-sh.op, password: "${JUICE_BENDER_PASSWORD:-OhG0dPlease1nsertLiquor!}"}
+      token_path: authentication.token
+    objects:
+      id: "3"
+
+  - name: admin
+    role: admin
+    login:
+      path: /rest/user/login
+      json: {email: admin@juice-sh.op, password: "${JUICE_ADMIN_PASSWORD:-admin123}"}
+      token_path: authentication.token
+    objects:
+      id: "1"
