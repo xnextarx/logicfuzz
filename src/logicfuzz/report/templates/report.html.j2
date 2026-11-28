@@ -36,14 +36,29 @@
   · v{{ r.version }}
 </div>
 
+<h2>Resumen</h2>
+<table>
+  <tr><th>Severidad</th><th>Hallazgos</th></tr>
+  {% for sev in ["critical", "high", "medium", "low"] %}{% if r.summary.by_severity.get(sev) %}
+  <tr><td><span class="sev {{ sev }}">{{ sev }}</span></td><td>{{ r.summary.by_severity[sev] }}</td></tr>
+  {% endif %}{% endfor %}
+  {% if not r.findings %}<tr><td colspan="2" class="muted">Sin hallazgos verificados.</td></tr>{% endif %}
+</table>
 <table>
   <tr><th>Tipo</th><th>Hallazgos</th></tr>
   {% for kind, n in r.summary.by_kind.items() %}<tr><td>{{ kind }}</td><td>{{ n }}</td></tr>{% endfor %}
-  {% if not r.findings %}<tr><td colspan="2" class="muted">Sin hallazgos verificados.</td></tr>{% endif %}
 </table>
 
+{% if r.findings %}
+<h2>Índice</h2>
+<ol>
+  {% for f in r.findings %}<li><a href="#h{{ loop.index }}"><span class="sev {{ f.severity }}">{{ f.severity }}</span>{{ f.title }}</a></li>
+  {% endfor %}
+</ol>
+{% endif %}
+
 {% for f in r.findings %}
-<details>
+<details id="h{{ loop.index }}">
   <summary><span class="sev {{ f.severity }}">{{ f.severity }}</span>{{ f.title }}</summary>
   <p>{{ f.evidence }}</p>
   <p class="muted">

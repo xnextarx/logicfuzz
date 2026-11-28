@@ -143,3 +143,25 @@ def test_endpoint_digest_lists_operations(digest_target):
     digest = ollama._endpoint_digest(spec)
     assert "GET /books/v1/{book_title} (auth)" in digest
     assert "POST /users/v1/register (público)" in digest
+
+
+def test_html_resumen_por_severidad_e_indice(tmp_path):
+    from logicfuzz.report import summarize, write_html
+
+    fs = [finding(), finding(title="Otro", severity="low", endpoint="GET /x")]
+    data = {
+        "target": "t",
+        "base_url": "http://x",
+        "started": "",
+        "duration_s": 0,
+        "requests_sent": 0,
+        "actions": 0,
+        "checks": [],
+        "read_only": False,
+        "version": "0",
+        "summary": summarize(fs),
+        "findings": [f.model_dump() for f in fs],
+    }
+    html = write_html(data, tmp_path / "r.html").read_text()
+    assert 'href="#h2"' in html and 'id="h2"' in html
+    assert html.index('class="sev high"') < html.index('class="sev low"')

@@ -28,7 +28,7 @@ antes y `make test-lab`), commit en local, y marca el estado aquí.
 | F7 | Validación real de `flows` contra un flujo multistep reseteable (crAPI return_order o similar). Si tras 3 intentos no hay objetivo limpio, anotarlo como bloqueado aquí y pasar | pendiente |
 | F8 | Robustez de `ingest`: casos borde de OpenAPI (allOf/oneOf, refs anidados, parámetros a nivel de path) y variantes de HAR (Burp/ZAP), con tests | hecho (OpenAPI: allOf/oneOf aplanados, params de path/refs; HAR: contenido base64 y `postData.params` de Burp/ZAP) |
 | F9 | Más invariantes verificables en los tres labs (p. ej. crAPI mechanic_report BOLA), cada una validada y sin falsos positivos; actualizar las tablas de resultados | pendiente |
-| F10 | Pulido de informes: resumen ejecutivo por severidad en HTML y un índice; sin romper la redacción | pendiente |
+| F10 | Pulido de informes: resumen ejecutivo por severidad en HTML y un índice; sin romper la redacción | hecho |
 
 ## Plan por fases
 
