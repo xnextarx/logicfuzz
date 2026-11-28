@@ -23,7 +23,7 @@ antes y `make test-lab`), commit en local, y marca el estado aquí.
 | Fase | Contenido | Estado |
 |------|-----------|--------|
 | F4 | LICENSE Apache-2.0 (titular `xnextarx`, 2026) coherente con pyproject; comprobar que no quedan URLs/identificadores inventados en el repo | hecho |
-| F5 | Workflow de CI que corre `make lint` + `make test` (unitarios, sin laboratorios) en push/PR, separado del workflow de SARIF | pendiente |
+| F5 | Workflow de CI que corre `make lint` + `make test` (unitarios, sin laboratorios) en push/PR, separado del workflow de SARIF | hecho (`.github/workflows/ci.yml`) |
 | F6 | Validación real de `values` en Juice Shop: soporte para resolver un `object` creando un recurso (POST) y capturando un campo de la respuesta, usarlo en `PUT /api/BasketItems/{id}` y detectar la cantidad negativa. Partir en dos si no cabe en una sesión (1: motor+tests unitarios; 2: invariante+validación en laboratorio) | pendiente |
 | F7 | Validación real de `flows` contra un flujo multistep reseteable (crAPI return_order o similar). Si tras 3 intentos no hay objetivo limpio, anotarlo como bloqueado aquí y pasar | pendiente |
 | F8 | Robustez de `ingest`: casos borde de OpenAPI (allOf/oneOf, refs anidados, parámetros a nivel de path) y variantes de HAR (Burp/ZAP), con tests | pendiente |
