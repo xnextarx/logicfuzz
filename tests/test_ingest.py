@@ -154,3 +154,51 @@ def test_config_rejects_unknown_har_user(tmp_path):
     )
     with pytest.raises(ValueError, match="ghost"):
         load_config(p)
+
+
+def test_body_schema_allof_oneof_and_path_params_refs():
+    spec = {
+        "components": {
+            "schemas": {
+                "Base": {
+                    "type": "object",
+                    "properties": {"id": {"type": "integer", "readOnly": True}},
+                },
+                "Dog": {"type": "object", "properties": {"bark": {"type": "boolean"}}},
+                "Cat": {"type": "object", "properties": {"meow": {"type": "boolean"}}},
+            },
+            "parameters": {"Page": {"name": "page", "in": "query"}},
+        },
+        "paths": {
+            "/pets/{petId}": {
+                "parameters": [
+                    {"name": "petId", "in": "path"},
+                    {"$ref": "#/components/parameters/Page"},
+                ],
+                "put": {
+                    "requestBody": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {"$ref": "#/components/schemas/Base"},
+                                        {
+                                            "oneOf": [
+                                                {"$ref": "#/components/schemas/Dog"},
+                                                {"$ref": "#/components/schemas/Cat"},
+                                            ]
+                                        },
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                },
+            }
+        },
+    }
+    (op,) = parse_operations(spec)
+    assert set(op.request_schema["properties"]) == {"id", "bark"}
+    assert op.readonly_fields == ["id"]
+    assert op.path_params == ["petId"]
+    assert op.query_params == ["page"]

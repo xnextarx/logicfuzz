@@ -95,8 +95,38 @@ def _json_body_schema(raw: dict) -> dict | None:
     content = (raw.get("requestBody") or {}).get("content") or {}
     for ctype, media in content.items():
         if "json" in ctype:
-            return media.get("schema")
+            return flatten_schema(media.get("schema"))
     return None
+
+
+def flatten_schema(schema: Any) -> Any:
+    """Fusiona ``allOf`` y se queda con la primera variante de ``oneOf``/``anyOf``.
+
+    Para generar cuerpos y detectar campos readOnly nos basta una variante válida.
+    """
+    if not isinstance(schema, dict):
+        return schema
+    out = {k: v for k, v in schema.items() if k not in ("allOf", "oneOf", "anyOf")}
+    parts = list(schema.get("allOf") or [])
+    for key in ("oneOf", "anyOf"):
+        if schema.get(key):
+            parts.append(schema[key][0])
+    for part in parts:
+        part = flatten_schema(part)
+        if not isinstance(part, dict):
+            continue
+        for k, v in part.items():
+            if k == "properties":
+                out["properties"] = {**out.get("properties", {}), **v}
+            elif k == "required":
+                out["required"] = sorted(set(out.get("required", [])) | set(v))
+            else:
+                out.setdefault(k, v)
+    if isinstance(out.get("properties"), dict):
+        out["properties"] = {k: flatten_schema(v) for k, v in out["properties"].items()}
+    if "items" in out:
+        out["items"] = flatten_schema(out["items"])
+    return out
 
 
 def _readonly_fields(schema: dict | None) -> list[str]:
