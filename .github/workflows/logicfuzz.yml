@@ -1,0 +1,56 @@
+# Ejemplo: levanta VAmPI y lo prueba con logicfuzz, subiendo el SARIF a
+# GitHub code scanning. Adáptalo a tu propia API y lista blanca.
+#
+# AVISO: solo contra sistemas propios o con autorización. Este workflow
+# arranca un laboratorio deliberadamente vulnerable (VAmPI) dentro del runner.
+
+name: logicfuzz
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "invariants/**"
+      - "examples/**"
+
+permissions:
+  contents: read
+  security-events: write   # para subir el SARIF
+
+jobs:
+  business-logic:
+    runs-on: ubuntu-latest
+    services:
+      vampi:
+        image: erev0s/vampi:latest
+        ports:
+          - "5002:5000"
+        env:
+          vulnerable: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - run: uv sync
+
+      - name: Esperar a VAmPI
+        run: |
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:5002/ && break || sleep 2
+          done
+
+      - name: Ejecutar logicfuzz
+        # Sale con 1 si hay hallazgos; no queremos que falle el job por eso,
+        # el gate es el SARIF subido a code scanning.
+        run: uv run logicfuzz run -c examples/vampi/config.yaml -o reports --format sarif || true
+
+      - name: Subir SARIF
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: reports/report.sarif
+          category: logicfuzz

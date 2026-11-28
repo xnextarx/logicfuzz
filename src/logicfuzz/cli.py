@@ -6,8 +6,10 @@ from pathlib import Path
 
 import typer
 
+from .ai import ollama
 from .config import load_config
 from .engine import runner
+from .ingest.openapi import load_spec
 from .report import write_reports
 from .safety import SafetyError, load_targets
 from .safety.guard import production_reasons
@@ -73,3 +75,32 @@ def run(
         typer.echo(f"  {path}")
     if result.findings:
         raise typer.Exit(1)
+
+
+@app.command()
+def suggest(
+    openapi: Path = typer.Option(..., "--openapi", exists=True, dir_okay=False),
+    out: Path = typer.Option(Path("invariants/suggested.yaml"), "--out", "-o"),
+    model: str = typer.Option(ollama.DEFAULT_MODEL, "--model"),
+    base_url: str = typer.Option(ollama.DEFAULT_BASE, "--ollama"),
+) -> None:
+    """Sugiere invariantes leyendo el OpenAPI con un modelo local (Ollama).
+
+    Opcional: si Ollama no está, no hace nada. Las sugerencias se escriben para
+    revisión humana; nunca se aplican solas.
+    """
+    if not ollama.available(base_url):
+        typer.echo(
+            f"Ollama no responde en {base_url}. Esta función es opcional; "
+            "arranca Ollama (ollama serve) para usarla."
+        )
+        raise typer.Exit(0)
+    spec = load_spec(openapi)
+    found = ollama.suggest_invariants(spec, model=model, base_url=base_url)
+    if not found:
+        typer.echo("El modelo no propuso invariantes válidas.")
+        raise typer.Exit(0)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(ollama.dump_for_review(found, model))
+    typer.echo(f"{len(found)} invariantes sugeridas (sin aplicar) en {out}")
+    typer.echo("Revísalas y mueve las correctas a tu fichero de invariantes.")

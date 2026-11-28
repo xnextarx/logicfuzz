@@ -11,7 +11,7 @@ verdad funciona, no con lo planeado.
 | 0 | `safety`: lista blanca, detección de producción, rate limit, read-only, redacción | hecho | 31 (`tests/test_safety.py`) |
 | 1 | `ingest` (OpenAPI, HAR, usuarios), `invariants`, `engine` de control de acceso, `report` JSON/HTML + curl. Validación en crAPI y VAmPI. **v0.1** | hecho (v0.1.0) | 84 unitarios + 2 de laboratorio |
 | 2 | Flujos desde HAR (saltar/reordenar), carreras, manipulación de valores y mass assignment, dedup + verificación | hecho | 97 unitarios + 3 de laboratorio |
-| 3 | Sugerencia de invariantes con Ollama (opcional, aprobación humana), SARIF, GitHub Action de ejemplo | pendiente | — |
+| 3 | Sugerencia de invariantes con Ollama (opcional, aprobación humana), SARIF, GitHub Action de ejemplo | hecho | 107 unitarios + 3 de laboratorio |
 | T | README, docs/THREAT_MODEL.md, docs/USAGE.md, tabla de resultados | hecho (README + docs) | — |
 
 ## Plan por fases
@@ -159,6 +159,26 @@ determinista en `tests/test_phase2.py` (detección y ausencia de falsos
 positivos); no se fuerzan contra estos laboratorios por falta de un objetivo
 limpio (ningún campo numérico con rango de negocio claro en VAmPI/crAPI, y
 ningún flujo multistep reseteable).
+
+## Decisiones (Fase 3)
+
+- **IA siempre local y opcional**: `logicfuzz suggest` llama a Ollama (API
+  compatible OpenAI en localhost:11434). Si no responde, el comando lo dice y
+  sale con 0; ningún otro comando depende de ella. Ninguna API de pago.
+- **La IA no aplica nada**: las sugerencias se validan contra el modelo
+  `Invariant` (se descarta lo que no encaje) y se escriben a
+  `invariants/suggested.yaml` con una cabecera de aviso. Una persona las mueve
+  a mano a su fichero de invariantes.
+- **No validable sin Ollama en esta máquina**: Ollama no está instalado aquí,
+  así que la lógica (disponibilidad, parseo, validación, volcado) se prueba
+  con el HTTP mockeado en `tests/test_phase3.py`. El camino "Ollama ausente"
+  sí se probó de verdad (sale limpio).
+- **SARIF 2.1.0**: un hallazgo de API no tiene fichero, así que la ubicación
+  física es la URI del endpoint y se añade una lógica con método+ruta. Incluye
+  `security-severity` para que GitHub lo ordene. Todo pasa por la redacción.
+- **GitHub Action de ejemplo**: levanta VAmPI como service, ejecuta logicfuzz
+  y sube el SARIF a code scanning. No falla el job por tener hallazgos (el
+  gate es el SARIF).
 
 ## Cómo retomar
 

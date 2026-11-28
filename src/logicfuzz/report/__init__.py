@@ -110,4 +110,8 @@ def write_reports(result: Any, out_dir: Path, formats: tuple[str, ...] = ("json"
         written.append(write_json(data, out_dir / "report.json"))
     if "html" in formats:
         written.append(write_html(data, out_dir / "report.html"))
+    if "sarif" in formats:
+        from .sarif import to_sarif
+
+        written.append(write_json(to_sarif(result.findings), out_dir / "report.sarif"))
     return written

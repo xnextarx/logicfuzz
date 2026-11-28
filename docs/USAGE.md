@@ -145,3 +145,27 @@ Para reproducir:
 export LF_TOKEN_BOB="...el token de bob..."
 # pega el curl del informe
 ```
+
+## Sugerir invariantes con IA local (opcional)
+
+Si tienes [Ollama](https://ollama.com) corriendo, logicfuzz puede proponer
+invariantes leyendo el OpenAPI. Es **opcional** (si Ollama no está, el resto
+funciona igual) y **nunca aplica nada solo**: escribe las sugerencias a un
+fichero para que las revises.
+
+```bash
+ollama serve &            # en otra terminal
+ollama pull llama3.1
+uv run logicfuzz suggest --openapi examples/vampi/openapi.json \
+    --out invariants/suggested.yaml
+```
+
+Revisa `invariants/suggested.yaml` y mueve las correctas a tu fichero de
+invariantes. Una invariante mal propuesta genera ruido; la aprobación humana
+es parte del flujo, no un trámite.
+
+## Integración continua (SARIF)
+
+`--format sarif` genera `report.sarif`, que GitHub code scanning y otras
+herramientas entienden. Hay un workflow de ejemplo en
+`.github/workflows/logicfuzz.yml` que levanta VAmPI, lo prueba y sube el SARIF.
