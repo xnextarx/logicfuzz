@@ -5,6 +5,7 @@
 target: juice-shop
 openapi: openapi.json
 invariants: ../../invariants/juice-shop.yaml
+checks: [access, values]
 
 users:
   - name: jim
@@ -15,6 +16,13 @@ users:
       token_path: authentication.token
     objects:
       id: "2"
+    fixtures:
+      # Línea de la cesta de jim (id 2) sobre la que probar cantidades.
+      # Se reutiliza una existente: (ProductId, BasketId) es único y un
+      # POST repetido daría 500 en la segunda ejecución.
+      - method: GET
+        path: /rest/basket/2
+        capture: {item: data.Products.0.BasketItem.id}
 
   - name: bender
     role: user

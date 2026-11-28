@@ -36,6 +36,7 @@ EXPECTED = {
     "juice-shop": {
         ("BOLA", "GET /rest/basket/{id}"),
         ("BFLA", "GET /api/Users"),
+        ("VALUE_MANIPULATION", "PUT /api/BasketItems/{id}"),
     },
 }
 # Solo aparecen la primera vez tras make lab-reset: cambian estado y no se

@@ -13,3 +13,16 @@ invariants:
     severity: high
     description: El listado completo de usuarios es una función de administración.
 
+
+  - id: basket-quantity-positive
+    rule: field_range
+    endpoints: ["PUT /api/BasketItems/{id}"]
+    field: quantity
+    min: 1
+    actor: jim
+    request:
+      method: PUT
+      path: /api/BasketItems/{{item}}
+      json: {quantity: 2}
+    severity: medium
+    description: La cantidad de una línea de la cesta debe ser positiva (Juice Shop acepta valores negativos).
