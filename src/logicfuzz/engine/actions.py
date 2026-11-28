@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 from typing import Any
+from urllib.parse import urlencode
 
 from pydantic import BaseModel
 
@@ -55,7 +56,8 @@ def from_openapi(
     """Una acción por (operación, usuario) cuando el usuario tiene todos los parámetros.
 
     ``objects`` es {usuario: {parámetro: valor}} y ``roles`` {usuario: rol}.
-    Sin parámetros de ruta no hay objeto propio, así que basta un usuario por
+    Los parámetros de query que el usuario tenga como objeto también se
+    envían. Sin parámetros de ruta ni de query no hay objeto propio, así que basta un usuario por
     rol. ``wanted`` limita a los endpoints que alguna invariante cubre, para
     no lanzar tráfico sin sentido.
     """
@@ -67,13 +69,16 @@ def from_openapi(
         for user, values in objects.items():
             if not all(p in values for p in op.path_params):
                 continue
-            if not op.path_params:
+            query = {q: values[q] for q in op.query_params if q in values}
+            if not op.path_params and not query:
                 if roles[user] in roles_seen:
                     continue
                 roles_seen.add(roles[user])
             path = op.path
             for p in op.path_params:
                 path = path.replace("{" + p + "}", values[p])
+            if query:
+                path += "?" + urlencode(query)
             body = example_body(op.request_schema)
             headers = {"Content-Type": "application/json"} if body is not None else {}
             actions.append(

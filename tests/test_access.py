@@ -135,6 +135,16 @@ def test_from_openapi_fills_params_and_one_per_role():
     ]
 
 
+def test_from_openapi_sends_owned_query_param():
+    ops = [Operation(method="GET", path="/report", query_params=["report_id", "page"])]
+    objects = {"admin": {"report_id": "7"}, "bob": {}}
+    actions = from_openapi(ops, "http://h", objects, {"admin": "admin", "bob": "user"})
+    assert [(a.owner, a.request.url) for a in actions] == [
+        ("admin", "http://h/report?report_id=7"),
+        ("bob", "http://h/report"),
+    ]
+
+
 def test_actions_order_puts_delete_last():
     ops = [Operation(method=m, path="/x") for m in ("DELETE", "GET", "PUT")]
     actions = dedupe_and_order(from_openapi(ops, "http://h", {"a": {}}, {"a": "user"}))

@@ -30,6 +30,7 @@ EXPECTED = {
         ("BOLA", "GET /workshop/api/shop/orders/{order_id}"),
         ("UNAUTHENTICATED_ACCESS", "GET /workshop/api/shop/orders/{order_id}"),
         ("BFLA", "GET /workshop/api/management/users/all"),
+        ("BOLA", "GET /workshop/api/mechanic/mechanic_report"),
         # El OpenAPI exige auth y responde sin ella (contenido poco sensible).
         ("UNAUTHENTICATED_ACCESS", "GET /workshop/api/shop/return_qr_code"),
     },

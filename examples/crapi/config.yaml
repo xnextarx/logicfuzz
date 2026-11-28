@@ -35,6 +35,8 @@ users:
       token_path: token
     objects:
       video_id: {from: "GET /identity/api/v2/user/dashboard", path: "video_id"}
+      # Informe sembrado sobre el vehículo del admin (id fijo en el seed de crAPI).
+      report_id: "1"
 
 # Endpoints que no tiene sentido repetir en masa en el laboratorio.
 skip_endpoints:

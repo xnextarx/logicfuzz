@@ -19,6 +19,12 @@ invariants:
     severity: medium
     description: Los vídeos de perfil son privados.
 
+  - id: mechanic-report-owner-only
+    rule: owner_only
+    endpoints: ["GET /workshop/api/mechanic/mechanic_report"]
+    severity: high
+    description: Un informe de mecánico solo lo ve el dueño del vehículo.
+
   - id: management-admin-only
     rule: role_required
     roles: [admin]
