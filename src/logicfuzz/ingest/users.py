@@ -26,6 +26,21 @@ class RequestSpec(BaseModel):
     path: str
     json_body: Any = Field(default=None, alias="json")
     headers: dict[str, str] = Field(default_factory=dict)
+    # {variable: ruta con puntos en la respuesta}; luego se usa como {{variable}}
+    capture: dict[str, str] = Field(default_factory=dict)
+
+
+def fill_vars(value: Any, variables: dict[str, str]) -> Any:
+    """Sustituye ``{{nombre}}`` en cadenas, dicts y listas."""
+    if isinstance(value, str):
+        for name, val in variables.items():
+            value = value.replace("{{" + name + "}}", val)
+        return value
+    if isinstance(value, dict):
+        return {k: fill_vars(v, variables) for k, v in value.items()}
+    if isinstance(value, list):
+        return [fill_vars(v, variables) for v in value]
+    return value
 
 
 class LoginSpec(RequestSpec):

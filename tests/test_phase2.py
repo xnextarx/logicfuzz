@@ -315,3 +315,53 @@ async def test_flow_skipped_without_reset():
     async with client(ShopApp()) as c:
         found = await flows.check_flow(c, FLOW_INV, STEPS, bearer("a"), None)
     assert found == []
+
+
+# --- fixtures con captura y petición declarada --------------------------------
+
+
+async def test_fixtures_capture_variables_and_chain():
+    from logicfuzz.engine.runner import run_fixtures
+    from logicfuzz.ingest.users import RequestSpec
+
+    seen = []
+
+    def app(request):
+        seen.append((request.method, request.url.path))
+        if request.url.path == "/api/Baskets":
+            return httpx.Response(201, json={"data": {"id": 7}})
+        return httpx.Response(200, json={"data": {"id": 31}})
+
+    specs = [
+        RequestSpec(method="POST", path="/api/Baskets", capture={"basket": "data.id"}),
+        RequestSpec(
+            method="POST",
+            path="/api/Items",
+            json={"BasketId": "{{basket}}"},
+            capture={"item": "data.id"},
+        ),
+    ]
+    async with client(app) as c:
+        got = await run_fixtures(c, "http://localhost:8888", specs, bearer("a"))
+    assert got == {"basket": "7", "item": "31"}
+
+
+def test_invariant_request_resolves_variables():
+    from types import SimpleNamespace
+
+    from logicfuzz.engine.runner import invariant_request
+
+    inv = Invariant(
+        id="qty",
+        rule="field_range",
+        endpoints=["PUT /api/BasketItems/{id}"],
+        field="quantity",
+        min=1,
+        request={"method": "PUT", "path": "/api/BasketItems/{{item}}", "json": {"quantity": 2}},
+        actor="a",
+    )
+    ctx = SimpleNamespace(base_url="http://x", variables={"a": {"item": "31"}})
+    owner, req = invariant_request(ctx, inv)
+    assert owner == "a" and req.url == "http://x/api/BasketItems/31"
+    ctx.variables = {"a": {}}
+    assert invariant_request(ctx, inv) is None

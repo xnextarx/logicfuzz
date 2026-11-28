@@ -81,7 +81,10 @@ users:
   `{from: "GET /me", path: "data.id"}`.
 - `setup:` (nivel raíz) se ejecuta una vez antes de todo (p. ej.
   `GET /createdb` resetea VAmPI). `fixtures:` por usuario se ejecutan tras su
-  login (crear los objetos que luego se prueban).
+  login (crear los objetos que luego se prueban). Un fixture puede capturar
+  campos de su respuesta con `capture: {basket: data.id}` y los siguientes los
+  usan como `{{basket}}`. Una invariante `field_range` puede llevar `request:`
+  (con esas variables) y `actor:` en vez de depender del HAR.
 
 ### 3. Invariantes (`invariants/*.yaml`)
 

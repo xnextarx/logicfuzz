@@ -59,6 +59,10 @@ class Invariant(BaseModel):
     check_field: str | None = None  # ruta con puntos dentro del JSON de 'check'
     probe: dict | None = None  # cuerpo base a mutar; admite {{uid}} para un id único
     success_marker: str | None = None  # subcadena que indica que la acción se aplicó (single_use)
+    # field_range sin HAR: petición base con {{variables}} capturadas en los
+    # fixtures de ``actor`` (ver ingest.users.RequestSpec.capture)
+    request: dict | None = None
+    actor: str | None = None
     # Para mass assignment en endpoints de alta: tras crear, inicia sesión como
     # la entidad nueva y comprueba que el campo inyectado tomó efecto.
     verify_login: VerifyLogin | None = None

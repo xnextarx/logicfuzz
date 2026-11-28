@@ -18,6 +18,7 @@ from logicfuzz.ingest.users import (
     anonymous_session,
     authenticate,
     dig,
+    fill_vars,
 )
 from logicfuzz.invariants import InvariantSet, load_invariants
 from logicfuzz.model import Finding, HttpRequest, Operation
@@ -53,6 +54,7 @@ class Context:
     sessions: dict[str, Session]
     actions: list[Action]
     har: list = field(default_factory=list)
+    variables: dict[str, dict[str, str]] = field(default_factory=dict)
     read_only: bool = False
 
     def actor_for(self, op: Operation | None, requires_auth: bool) -> Session:
@@ -154,11 +156,10 @@ async def build_context(cfg: RunConfig, client: httpx.AsyncClient, base_url: str
         await send(client, spec_request(base_url, spec), anonymous)
 
     sessions = {}
+    variables: dict[str, dict[str, str]] = {}
     for user in cfg.users:
         session = await authenticate(client, base_url, user)
-        for spec in user.fixtures:
-            ex = await send(client, spec_request(base_url, spec), session)
-            log.debug("fixture %s %s -> %s", spec.method, spec.path, ex.response.status)
+        variables[user.name] = await run_fixtures(client, base_url, user.fixtures, session)
         sessions[user.name] = session
     sessions[anonymous.user] = anonymous
 
@@ -171,7 +172,45 @@ async def build_context(cfg: RunConfig, client: httpx.AsyncClient, base_url: str
         roles = {u.name: u.role for u in cfg.users}
         actions += from_openapi(ops, base_url, objects, roles, wanted_endpoints(ops, invariants))
     actions = [a for a in dedupe_and_order(actions) if not skipped(a.endpoint, cfg.skip_endpoints)]
-    return Context(cfg, client, base_url, ops, invariants, sessions, actions, har)
+    return Context(cfg, client, base_url, ops, invariants, sessions, actions, har, variables)
+
+
+async def run_fixtures(
+    client: httpx.AsyncClient, base_url: str, specs: list[RequestSpec], session: Session
+) -> dict[str, str]:
+    """Ejecuta los fixtures en orden y devuelve las variables capturadas."""
+    variables: dict[str, str] = {}
+    for spec in specs:
+        spec = spec.model_copy(
+            update={
+                "path": fill_vars(spec.path, variables),
+                "json_body": fill_vars(spec.json_body, variables),
+            }
+        )
+        ex = await send(client, spec_request(base_url, spec), session)
+        if ex.response is None:
+            continue
+        log.debug("fixture %s %s -> %s", spec.method, spec.path, ex.response.status)
+        body = ex.response.json_body()
+        for name, path in spec.capture.items():
+            found = dig(body, path)
+            if found is None:
+                log.warning("fixture %s: no se pudo capturar %s (%s)", spec.path, name, path)
+            else:
+                variables[name] = str(found)
+    return variables
+
+
+def invariant_request(ctx: Context, inv) -> tuple[str, HttpRequest] | None:
+    """Petición base de un field_range declarada en la invariante, con variables resueltas."""
+    if inv.request is None:
+        return None
+    actor = inv.actor or next(iter(ctx.variables), "")
+    spec = RequestSpec.model_validate(fill_vars(inv.request, ctx.variables.get(actor, {})))
+    if "{{" in spec.path:
+        log.info("%s: faltan variables capturadas para la petición", inv.id)
+        return None
+    return actor, spec_request(ctx.base_url, spec)
 
 
 async def _reset(client: httpx.AsyncClient, cfg: RunConfig, base_url: str) -> None:
@@ -215,12 +254,18 @@ async def run_phase2(ctx: Context) -> list[Finding]:
 
     if "values" in cfg.checks:
         for inv in ctx.invariants.by_rule("field_range"):
-            action = ctx.sample_action(inv.endpoints[0])
-            if action is None:
-                log.info("%s: sin petición grabada para field_range", inv.id)
-                continue
-            actor = ctx.sessions.get(action.owner) or ctx.actor_for(action.operation, True)
-            findings += await values.check_field_range(client, base, inv, actor, action.request)
+            declared = invariant_request(ctx, inv)
+            if declared is not None:
+                owner, request = declared
+                actor = ctx.sessions[owner]
+            else:
+                action = ctx.sample_action(inv.endpoints[0])
+                if action is None:
+                    log.info("%s: sin petición grabada para field_range", inv.id)
+                    continue
+                actor = ctx.sessions.get(action.owner) or ctx.actor_for(action.operation, True)
+                request = action.request
+            findings += await values.check_field_range(client, base, inv, actor, request)
 
     if "race" in cfg.checks and not ctx.read_only:
         for inv in ctx.invariants.by_rule("single_use"):
