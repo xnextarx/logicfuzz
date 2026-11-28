@@ -155,10 +155,18 @@ RANGE_INV = Invariant(
 )
 
 
+QTY_REQ = HttpRequest(
+    method="POST",
+    url="http://localhost:8888/order",
+    body='{"qty": 5}',
+    headers={"Content-Type": "application/json"},
+)
+
+
 async def test_field_range_detected_and_confirmed():
     async with client(QtyApp(clamp=False)) as c:
         found = await values.check_field_range(
-            c, "http://localhost:8888", RANGE_INV, bearer("a"), '{"qty": 5}'
+            c, "http://localhost:8888", RANGE_INV, bearer("a"), QTY_REQ
         )
     assert len(found) == 1 and found[0].confidence == 1.0
 
@@ -166,9 +174,25 @@ async def test_field_range_detected_and_confirmed():
 async def test_field_range_no_fp_when_server_validates():
     async with client(QtyApp(clamp=True)) as c:
         found = await values.check_field_range(
-            c, "http://localhost:8888", RANGE_INV, bearer("a"), '{"qty": 5}'
+            c, "http://localhost:8888", RANGE_INV, bearer("a"), QTY_REQ
         )
     assert found == []
+
+
+async def test_field_range_confirmed_from_put_response():
+    """Sin 'check': se confirma releyendo el campo de la propia respuesta del PUT."""
+
+    def echo(request):
+        if request.url.path.startswith("/item/"):
+            qty = __import__("json").loads(request.content)["qty"]
+            return httpx.Response(200, json={"data": {"id": 9, "qty": qty}})
+        return httpx.Response(404)
+
+    inv = RANGE_INV.model_copy(update={"check": None, "check_field": "data.qty"})
+    req = QTY_REQ.model_copy(update={"method": "PUT", "url": "http://localhost:8888/item/9"})
+    async with client(echo) as c:
+        found = await values.check_field_range(c, "http://localhost:8888", inv, bearer("a"), req)
+    assert len(found) == 1 and found[0].confidence == 1.0
 
 
 # --- race (lógica, no carrera real) -------------------------------------------

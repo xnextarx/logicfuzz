@@ -161,9 +161,17 @@ Mismos laboratorios, tras `make lab-reset` (estado fresco). Cifras de
 
 Los checks `values` y `flows` están implementados y probados de forma
 determinista en `tests/test_phase2.py` (detección y ausencia de falsos
-positivos); no se fuerzan contra estos laboratorios por falta de un objetivo
-limpio (ningún campo numérico con rango de negocio claro en VAmPI/crAPI, y
-ningún flujo multistep reseteable).
+positivos, incluida la confirmación de `field_range` releyendo la respuesta
+del PUT, igual que haría Juice Shop). No se fuerzan contra estos laboratorios:
+
+- **values**: Juice Shop sí tiene el fallo (`PUT /api/BasketItems/{id}` acepta
+  `quantity` negativa, verificado a mano). Pero su endpoint de alta rechaza
+  re-postear el mismo `ProductId`, así que el baseline colisiona con la
+  mutación; y el `PUT` correcto necesita el id de un item concreto que no se
+  conoce de antemano. Queda como mejora: capturar el id en un `fixture` y
+  pasarlo a la prueba de valores.
+- **flows**: ninguno de los tres labs tiene un flujo multistep reseteable
+  limpio con el que forzar saltos/reordenaciones de forma reproducible.
 
 ## Decisiones (Fase 3)
 

@@ -118,53 +118,54 @@ async def check_mass_assignment(
 
 
 async def check_field_range(
-    client: httpx.AsyncClient, base_url: str, inv: Invariant, actor: Session, recorded_body: str
+    client: httpx.AsyncClient, base_url: str, inv: Invariant, actor: Session, recorded: HttpRequest
 ) -> list[Finding]:
+    """``recorded`` es una petición válida grabada (URL concreta y cuerpo bueno).
+
+    Se mutan solo los valores del campo; la URL (con sus parámetros de ruta ya
+    resueltos) se reutiliza tal cual.
+    """
     from .mutate import parse_body
 
-    method, path = split_endpoint(inv.endpoints[0])
-    base = parse_body(recorded_body)
+    base = parse_body(recorded.body)
     if base is None or inv.field not in base:
         return []
-    url = base_url + path
-    baseline = await send(
-        client,
-        HttpRequest(
-            method=method, url=url, body=recorded_body, headers={"Content-Type": "application/json"}
-        ),
-        actor,
-    )
+    baseline = await send(client, recorded, actor)
     if baseline.response is None or not is_success(baseline.response.status):
         return []  # si ni el valor válido se acepta, no podemos comparar
 
+    confirmable = bool(inv.check_field)
     for mut in range_mutations(base, inv.field):
-        if not _within_declared(inv, mut.value):
-            req = HttpRequest(
-                method=method, url=url, body=mut.body, headers={"Content-Type": "application/json"}
+        if _within_declared(inv, mut.value):
+            continue
+        ex = await send(client, recorded.model_copy(update={"body": mut.body}), actor)
+        if ex.response is None or not is_success(ex.response.status):
+            continue
+        if confirmable and not await _confirms_range(client, base_url, inv, actor, ex, mut.value):
+            continue
+        ex.note = mut.note
+        return [
+            _finding(
+                inv,
+                "VALUE_MANIPULATION",
+                f"El servidor acepta {mut.note}, fuera del rango declarado",
+                actor.user,
+                [baseline, ex],
+                confidence=1.0 if confirmable else 0.6,
             )
-            ex = await send(client, req, actor)
-            if ex.response is None or not is_success(ex.response.status):
-                continue
-            confirmed = True
-            if inv.check and inv.check_field:
-                cm, cp = split_endpoint(inv.check)
-                rb = await send(client, HttpRequest(method=cm, url=base_url + cp), actor)
-                confirmed = rb.response is not None and _matches(
-                    dig(rb.response.json_body(), inv.check_field), mut.value
-                )
-            if confirmed:
-                ex.note = mut.note
-                return [
-                    _finding(
-                        inv,
-                        "VALUE_MANIPULATION",
-                        f"El servidor acepta {mut.note}, fuera del rango declarado",
-                        actor.user,
-                        [baseline, ex],
-                        confidence=1.0 if (inv.check and inv.check_field) else 0.6,
-                    )
-                ]
+        ]
     return []
+
+
+async def _confirms_range(client, base_url, inv, actor, mutation_ex, value) -> bool:
+    """Relee el valor guardado: de ``check`` si se da, o de la propia respuesta del PUT."""
+    if inv.check:
+        cm, cp = split_endpoint(inv.check)
+        rb = await send(client, HttpRequest(method=cm, url=base_url + cp), actor)
+        body = rb.response.json_body() if rb.response else None
+    else:
+        body = mutation_ex.response.json_body() if mutation_ex.response else None
+    return body is not None and _matches(dig(body, inv.check_field), value)
 
 
 def _within_declared(inv: Invariant, value: Any) -> bool:

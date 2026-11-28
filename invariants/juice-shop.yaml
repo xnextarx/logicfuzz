@@ -12,3 +12,4 @@ invariants:
     endpoints: ["GET /api/Users"]
     severity: high
     description: El listado completo de usuarios es una función de administración.
+

@@ -69,6 +69,13 @@ class Context:
                 return a.request.body
         return None
 
+    def sample_action(self, endpoint: str) -> Action | None:
+        """Una acción grabada (petición concreta + propietario) para ese endpoint."""
+        for a in self.actions:
+            if a.endpoint == endpoint and a.request.body:
+                return a
+        return None
+
 
 async def resolve_objects(
     client: httpx.AsyncClient, base_url: str, cfg: RunConfig, sessions: dict[str, Session]
@@ -208,14 +215,12 @@ async def run_phase2(ctx: Context) -> list[Finding]:
 
     if "values" in cfg.checks:
         for inv in ctx.invariants.by_rule("field_range"):
-            body = ctx.sample_body(inv.endpoints[0])
-            if body is None:
-                log.info("%s: sin cuerpo grabado para field_range", inv.id)
+            action = ctx.sample_action(inv.endpoints[0])
+            if action is None:
+                log.info("%s: sin petición grabada para field_range", inv.id)
                 continue
-            op = _op_for(ctx, inv.endpoints[0])
-            findings += await values.check_field_range(
-                client, base, inv, ctx.actor_for(op, requires_auth=True), body
-            )
+            actor = ctx.sessions.get(action.owner) or ctx.actor_for(action.operation, True)
+            findings += await values.check_field_range(client, base, inv, actor, action.request)
 
     if "race" in cfg.checks and not ctx.read_only:
         for inv in ctx.invariants.by_rule("single_use"):
