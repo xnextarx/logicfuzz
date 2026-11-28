@@ -71,7 +71,7 @@ def to_sarif(findings: list) -> dict[str, Any]:
                     "driver": {
                         "name": "logicfuzz",
                         "version": __version__,
-                        "informationUri": "https://github.com/logicfuzz/logicfuzz",
+                        "informationUri": "https://github.com/xnextarx/bussiness_logic_pentesting",
                         "rules": _rules(findings),
                     }
                 },
