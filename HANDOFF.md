@@ -25,10 +25,18 @@ antes y `make test-lab`), commit en local, y marca el estado aquí.
 | F4 | LICENSE Apache-2.0 (titular `xnextarx`, 2026) coherente con pyproject; comprobar que no quedan URLs/identificadores inventados en el repo | hecho |
 | F5 | Workflow de CI que corre `make lint` + `make test` (unitarios, sin laboratorios) en push/PR, separado del workflow de SARIF | hecho (`.github/workflows/ci.yml`) |
 | F6 | Validación real de `values` en Juice Shop: soporte para resolver un `object` creando un recurso (POST) y capturando un campo de la respuesta, usarlo en `PUT /api/BasketItems/{id}` y detectar la cantidad negativa. Partir en dos si no cabe en una sesión (1: motor+tests unitarios; 2: invariante+validación en laboratorio) | hecho (F6.1 motor con fixtures `capture`; F6.2 invariante `basket-quantity-positive` validada en Juice Shop, reproducida 2 veces, 0 falsos positivos; se reutiliza una línea existente de la cesta porque `(ProductId, BasketId)` es único) |
-| F7 | Validación real de `flows` contra un flujo multistep reseteable (crAPI return_order o similar). Si tras 3 intentos no hay objetivo limpio, anotarlo como bloqueado aquí y pasar | pendiente |
+| F7 | Validación real de `flows` contra un flujo multistep reseteable (crAPI return_order o similar). Si tras 3 intentos no hay objetivo limpio, anotarlo como bloqueado aquí y pasar | bloqueado (ver nota) |
 | F8 | Robustez de `ingest`: casos borde de OpenAPI (allOf/oneOf, refs anidados, parámetros a nivel de path) y variantes de HAR (Burp/ZAP), con tests | hecho (OpenAPI: allOf/oneOf aplanados, params de path/refs; HAR: contenido base64 y `postData.params` de Burp/ZAP) |
 | F9 | Más invariantes verificables en los tres labs (p. ej. crAPI mechanic_report BOLA), cada una validada y sin falsos positivos; actualizar las tablas de resultados | pendiente |
 | F10 | Pulido de informes: resumen ejecutivo por severidad en HTML y un índice; sin romper la redacción | hecho |
+
+Nota F7 (bloqueado): en crAPI el flujo pedido → devolución sí hace cumplir el
+orden (un pedido nuevo nace `delivered`, `return_order` lo pasa a `return pending`
+y repetirlo da 400), así que no hay fallo de flujo que validar. Además `check_flow`
+reproduce peticiones fijas del HAR y su `reset` es un `setup` sin captura de
+variables: cada intento necesita un `order_id` nuevo y hoy no se puede encadenar.
+Desbloquear exigiría pasos con captura/sustitución de variables (como los fixtures
+de `values`) y un objetivo con un fallo de orden real (p. ej. otro lab).
 
 ## Plan por fases
 
