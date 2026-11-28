@@ -55,6 +55,9 @@ class RunConfig(BaseModel):
     checks: list[Check] = Field(default_factory=lambda: ["access"])
     similarity_threshold: float = Field(default=0.8, ge=0, le=1)
     verify_runs: int = Field(default=1, ge=0, description="re-ejecuciones antes de reportar")
+    race_concurrency: int = Field(
+        default=20, ge=2, description="peticiones en paralelo para carreras"
+    )
     skip_endpoints: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")

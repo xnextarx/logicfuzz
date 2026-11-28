@@ -20,6 +20,7 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, Field, model_validator
 
+from logicfuzz.engine.split import split_endpoint
 from logicfuzz.model import Severity
 
 Rule = Literal[
@@ -31,6 +32,14 @@ Rule = Literal[
     "field_range",  # un campo de entrada debe estar en [min, max]
     "readonly_fields",  # el cliente no debe poder fijar estos campos
 ]
+
+
+class VerifyLogin(BaseModel):
+    """Cómo confirmar un mass assignment que crea una entidad con sesión propia."""
+
+    login: dict  # LoginSpec: {path, json, token_path, method?}
+    check: str  # "GET /me"
+    field: str  # ruta con puntos; se compara con el valor inyectado
 
 
 class Invariant(BaseModel):
@@ -47,6 +56,12 @@ class Invariant(BaseModel):
     fields: list[str] = Field(default_factory=list)
     # Endpoint GET para comprobar el efecto de una acción (single_use, field_range...)
     check: str | None = None
+    check_field: str | None = None  # ruta con puntos dentro del JSON de 'check'
+    probe: dict | None = None  # cuerpo base a mutar; admite {{uid}} para un id único
+    success_marker: str | None = None  # subcadena que indica que la acción se aplicó (single_use)
+    # Para mass assignment en endpoints de alta: tras crear, inicia sesión como
+    # la entidad nueva y comprueba que el campo inyectado tomó efecto.
+    verify_login: VerifyLogin | None = None
 
     @model_validator(mode="after")
     def _params_for_rule(self) -> Invariant:
@@ -104,10 +119,10 @@ class InvariantSet(BaseModel):
 def _split(endpoint: str) -> tuple[str, str]:
     if endpoint == "*":
         return "*", "*"
-    method, _, path = endpoint.strip().partition(" ")
+    method, path = split_endpoint(endpoint)
     if not path.startswith("/"):
         raise ValueError(f"endpoint mal formado (se espera 'METODO /ruta'): {endpoint!r}")
-    return method.upper(), path
+    return method, path
 
 
 def load_invariants(path: str | Path) -> InvariantSet:

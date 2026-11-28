@@ -1,0 +1,147 @@
+# Uso
+
+## Instalación
+
+```bash
+make install        # uv sync
+```
+
+Necesitas Python 3.12, [uv](https://docs.astral.sh/uv/) y, para los
+laboratorios, Docker con el plugin compose.
+
+## Levantar los laboratorios
+
+```bash
+make lab-up         # descarga imágenes y arranca crAPI, Juice Shop y VAmPI
+make lab-status
+make lab-reset      # borra volúmenes y vuelve a arrancar (estado limpio)
+make lab-down
+```
+
+- crAPI: http://localhost:8888
+- Juice Shop: http://localhost:3000
+- VAmPI: http://localhost:5002
+
+## Una ejecución
+
+```bash
+uv run logicfuzz run --config examples/vampi/config.yaml --out reports/vampi
+```
+
+Código de salida: `0` sin hallazgos, `1` con hallazgos (útil en CI), `2` si
+la política de seguridad bloquea la ejecución.
+
+Flags útiles:
+
+- `--read-only`: no envía peticiones mutantes ni ejecuta carreras/flujos.
+- `--max-rate N`: tope global de peticiones por segundo (además del de cada
+  objetivo).
+- `--i-have-authorization`: necesario si el objetivo parece producción.
+- `--format json,html,sarif`: formatos del informe.
+
+`uv run logicfuzz targets` muestra la lista blanca y marca lo que parece
+producción.
+
+## Configurar un objetivo
+
+### 1. Lista blanca (`targets.yaml`)
+
+```yaml
+targets:
+  - name: vampi
+    base_url: http://localhost:5002
+    environment: lab          # lab | staging | production
+    rate_limit: 20            # peticiones/segundo (súbelo para probar carreras)
+```
+
+Si el host no está aquí, logicfuzz no envía nada.
+
+### 2. Usuarios y objetos (`config.yaml`)
+
+```yaml
+target: vampi
+openapi: openapi.json
+invariants: ../../invariants/vampi.yaml
+
+users:
+  - name: alice
+    role: user
+    login:
+      path: /users/v1/login
+      json: {username: alice_lf, password: "${VAMPI_ALICE_PASSWORD:-Lf-alice-1}"}
+      token_path: auth_token    # dónde está el token en la respuesta
+    objects:                    # qué objetos son suyos (para BOLA)
+      username: alice_lf
+      book_title: lf-alice-book
+```
+
+- `scheme`: `bearer` (defecto), `header:X-Api-Key` o `cookie:nombre`.
+- `token:` fijo en vez de `login:` si ya tienes el token.
+- `objects`: valores literales o leídos de una respuesta propia:
+  `{from: "GET /me", path: "data.id"}`.
+- `setup:` (nivel raíz) se ejecuta una vez antes de todo (p. ej.
+  `GET /createdb` resetea VAmPI). `fixtures:` por usuario se ejecutan tras su
+  login (crear los objetos que luego se prueban).
+
+### 3. Invariantes (`invariants/*.yaml`)
+
+```yaml
+invariants:
+  - id: book-secret-owner-only
+    rule: owner_only
+    endpoints: ["GET /books/v1/{book_title}"]
+    severity: high
+```
+
+Reglas disponibles:
+
+| Regla | Qué comprueba | Campos extra |
+|-------|---------------|--------------|
+| `owner_only` | Solo el propietario accede al objeto (BOLA/IDOR) | `roles` exentos |
+| `role_required` | Solo ciertos roles invocan el endpoint (BFLA) | `roles` |
+| `auth_required` | Sin credenciales debe fallar | — |
+| `readonly_fields` | El cliente no puede fijar estos campos (mass assignment) | `fields`, `probe`, `verify_login` |
+| `field_range` | Un campo debe estar en `[min, max]` | `field`, `min`, `max`, `check`, `check_field` |
+| `single_use` | La acción no debe aplicarse dos veces (carrera) | `probe`, `success_marker`, `check`, `check_field` |
+| `flow_order` | Los pasos deben ir en orden, sin saltos | `steps` (≥2) |
+
+`endpoints` admite comodines (`GET /admin/*`) y `*` para cualquier método.
+
+## Checks (`checks:` en la config)
+
+Por defecto solo `access`. Activa los demás según lo que quieras probar:
+
+```yaml
+checks: [access, mass_assignment, values, race, flows]
+race_concurrency: 25
+```
+
+- `access`: BOLA/BFLA/acceso sin auth, repitiendo cada acción con otros roles.
+- `mass_assignment`: inyecta campos de solo lectura y confirma el efecto.
+- `values`: envía valores fuera de rango y comprueba si el servidor los acepta.
+- `race`: ráfaga concurrente sobre acciones de un solo uso. **Modifica
+  estado**; sube `rate_limit` del objetivo para que la ventana sea estrecha.
+- `flows`: con el HAR, prueba a saltar y reordenar pasos. Necesita un `setup`
+  que resetee el estado entre intentos.
+
+## Tráfico grabado (HAR)
+
+```yaml
+har:
+  path: alice-session.har
+  user: alice           # quién grabó el tráfico (propietario de esas acciones)
+```
+
+Exporta el HAR desde el navegador (DevTools → Network → Save all as HAR),
+Burp, ZAP o mitmproxy. logicfuzz descarta estáticos y cabeceras de auth; las
+credenciales se ponen al reproducir, nunca se reutilizan las grabadas.
+
+## Reproducir un hallazgo
+
+El informe trae cada paso como comando `curl` con el token en una variable.
+Para reproducir:
+
+```bash
+export LF_TOKEN_BOB="...el token de bob..."
+# pega el curl del informe
+```

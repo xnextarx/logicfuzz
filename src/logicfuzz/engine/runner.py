@@ -52,6 +52,22 @@ class Context:
     invariants: InvariantSet
     sessions: dict[str, Session]
     actions: list[Action]
+    har: list = field(default_factory=list)
+    read_only: bool = False
+
+    def actor_for(self, op: Operation | None, requires_auth: bool) -> Session:
+        """Quién ejecuta una prueba sobre un endpoint: anónimo si no pide auth."""
+        needs = op.requires_auth if op is not None else requires_auth
+        if not needs:
+            return self.sessions[anonymous_session().user]
+        return next(s for name, s in self.sessions.items() if name != anonymous_session().user)
+
+    def sample_body(self, endpoint: str) -> str | None:
+        """Un cuerpo real para ese endpoint, preferiblemente del HAR."""
+        for a in self.actions:
+            if a.endpoint == endpoint and a.request.body:
+                return a.request.body
+        return None
 
 
 async def resolve_objects(
@@ -139,15 +155,95 @@ async def build_context(cfg: RunConfig, client: httpx.AsyncClient, base_url: str
         sessions[user.name] = session
     sessions[anonymous.user] = anonymous
 
+    har = load_har(cfg.har.path, base_url) if cfg.har else []
     actions: list[Action] = []
     if cfg.har:
-        actions += from_har(load_har(cfg.har.path, base_url), cfg.har.user, ops)
+        actions += from_har(har, cfg.har.user, ops)
     if ops:
         objects = await resolve_objects(client, base_url, cfg, sessions)
         roles = {u.name: u.role for u in cfg.users}
         actions += from_openapi(ops, base_url, objects, roles, wanted_endpoints(ops, invariants))
     actions = [a for a in dedupe_and_order(actions) if not skipped(a.endpoint, cfg.skip_endpoints)]
-    return Context(cfg, client, base_url, ops, invariants, sessions, actions)
+    return Context(cfg, client, base_url, ops, invariants, sessions, actions, har)
+
+
+async def _reset(client: httpx.AsyncClient, cfg: RunConfig, base_url: str) -> None:
+    anon = anonymous_session()
+    for spec in cfg.setup:
+        await send(client, spec_request(base_url, spec), anon)
+
+
+def _har_steps(ctx: Context, inv) -> list[HttpRequest]:
+    """Una petición grabada por cada paso del flujo, en orden."""
+    steps = []
+    for ep in inv.steps:
+        method, _, path = ep.partition(" ")
+        match = next(
+            (e.request for e in ctx.har if e.request.method == method and _path_matches(path, e)),
+            None,
+        )
+        if match is None:
+            return []
+        steps.append(match)
+    return steps
+
+
+def _path_matches(template: str, entry) -> bool:
+    from logicfuzz.model import path_regex
+
+    return bool(path_regex(template).fullmatch(entry.request.path))
+
+
+async def run_phase2(ctx: Context) -> list[Finding]:
+    from . import flows, race, values
+
+    cfg, client, base = ctx.cfg, ctx.client, ctx.base_url
+    findings: list[Finding] = []
+
+    if "mass_assignment" in cfg.checks:
+        for inv in ctx.invariants.by_rule("readonly_fields"):
+            op = _op_for(ctx, inv.endpoints[0])
+            actor = ctx.actor_for(op, requires_auth=False)
+            findings += await values.check_mass_assignment(client, base, inv, actor)
+
+    if "values" in cfg.checks:
+        for inv in ctx.invariants.by_rule("field_range"):
+            body = ctx.sample_body(inv.endpoints[0])
+            if body is None:
+                log.info("%s: sin cuerpo grabado para field_range", inv.id)
+                continue
+            op = _op_for(ctx, inv.endpoints[0])
+            findings += await values.check_field_range(
+                client, base, inv, ctx.actor_for(op, requires_auth=True), body
+            )
+
+    if "race" in cfg.checks and not ctx.read_only:
+        for inv in ctx.invariants.by_rule("single_use"):
+            op = _op_for(ctx, inv.endpoints[0])
+            actor = ctx.actor_for(op, requires_auth=True)
+            findings += await race.check_race(
+                client, base, inv, actor, cfg.race_concurrency, ctx.sample_body(inv.endpoints[0])
+            )
+
+    if "flows" in cfg.checks and not ctx.read_only:
+
+        async def reset() -> None:
+            await _reset(client, cfg, base)
+
+        for inv in ctx.invariants.by_rule("flow_order"):
+            steps = _har_steps(ctx, inv)
+            if not steps:
+                log.info("%s: faltan pasos en el HAR para el flujo", inv.id)
+                continue
+            actor = ctx.sessions.get(cfg.har.user) if cfg.har else None
+            findings += await flows.check_flow(
+                client, inv, steps, actor or anonymous_session(), reset
+            )
+    return findings
+
+
+def _op_for(ctx: Context, endpoint: str):
+    return next((op for op in ctx.ops if op.key == endpoint), None)
 
 
 async def run(
@@ -172,6 +268,7 @@ async def run(
     t0 = time.perf_counter()
     async with make_client(policy, inner=transport) as client:
         ctx = await build_context(cfg, client, target.base_url)
+        ctx.read_only = read_only
         result.actions = len(ctx.actions)
         log.info("%d acciones, %d usuarios", len(ctx.actions), len(cfg.users))
 
@@ -186,6 +283,7 @@ async def run(
                     cfg.similarity_threshold,
                     cfg.verify_runs,
                 )
+        findings += await run_phase2(ctx)
         result.findings = dedupe_findings(findings)
         result.requests_sent = guard_of(client).sent
     result.duration_s = round(time.perf_counter() - t0, 2)

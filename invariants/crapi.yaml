@@ -32,3 +32,13 @@ invariants:
     endpoints: ["DELETE /identity/api/v2/admin/*"]
     severity: critical
     description: La API de administración no debe aceptar usuarios normales.
+
+  - id: coupon-single-use
+    rule: single_use
+    endpoints: ["POST /workshop/api/shop/apply_coupon"]
+    severity: high
+    description: Un cupón solo debe poder canjearse una vez (condición de carrera de crédito).
+    probe: {coupon_code: TRAC075, amount: 75}
+    success_marker: "successfully applied"
+    check: "GET /identity/api/v2/user/dashboard"
+    check_field: available_credit

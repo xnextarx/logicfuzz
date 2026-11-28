@@ -9,7 +9,7 @@ targets:
   - name: crapi
     base_url: http://localhost:8888
     environment: lab
-    rate_limit: 20
+    rate_limit: 100   # alto a propósito: las pruebas de carrera necesitan ráfaga
 
   - name: vampi
     base_url: http://localhost:5002

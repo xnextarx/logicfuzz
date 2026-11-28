@@ -7,6 +7,7 @@ invariants: ../../invariants/vampi.yaml
 har:
   path: alice-session.har
   user: alice
+checks: [access, mass_assignment]
 
 # /createdb deja VAmPI en su estado inicial: cada ejecución es reproducible
 # aunque una prueba anterior haya cambiado contraseñas o borrado usuarios.

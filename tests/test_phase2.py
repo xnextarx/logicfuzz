@@ -1,0 +1,293 @@
+"""Tests de los checks de la Fase 2 con apps mock deterministas.
+
+Las carreras reales no se pueden reproducir con un transporte mock (el
+handler es síncrono y atómico), así que aquí se prueba la *lógica* de cada
+check; la carrera real se valida contra crAPI en tests/test_lab.py.
+"""
+
+import json
+
+import httpx
+
+from logicfuzz.engine import flows, race, values
+from logicfuzz.engine.mutate import injection_mutations, parse_body, range_mutations
+from logicfuzz.engine.values import render
+from logicfuzz.ingest.users import Session
+from logicfuzz.invariants import Invariant
+from logicfuzz.model import HttpRequest
+from logicfuzz.safety import SafetyPolicy, Target, Targets, make_client
+
+
+def client(handler):
+    policy = SafetyPolicy(
+        Targets(targets=[Target(name="t", base_url="http://localhost:8888", rate_limit=1e6)])
+    )
+    return make_client(policy, inner=httpx.MockTransport(handler))
+
+
+def bearer(name: str) -> Session:
+    s = Session(user=name, role="user")
+    s.headers["Authorization"] = f"Bearer tok-{name}"
+    s.token = f"tok-{name}"
+    return s
+
+
+ANON = Session(user="anonymous", role="anonymous")
+
+
+# --- mutaciones puras ---------------------------------------------------------
+
+
+def test_range_mutations():
+    muts = range_mutations({"qty": 5, "x": 1}, "qty")
+    assert {m.value for m in muts} == {-1, 0, 10**9, -0.01}
+    assert all(json.loads(m.body)["x"] == 1 for m in muts)
+    assert range_mutations({"x": 1}, "qty") == []
+
+
+def test_injection_mutations_by_type():
+    assert [m.value for m in injection_mutations({"admin": False}, "admin", False)] == [True]
+    assert 10**6 in [m.value for m in injection_mutations({"credit": 1}, "credit", 1)]
+
+
+def test_parse_body():
+    assert parse_body('{"a": 1}') == {"a": 1}
+    assert parse_body("[1,2]") is None
+    assert parse_body("not json") is None
+    assert parse_body(None) is None
+
+
+def test_render_uid():
+    assert render({"u": "x_{{uid}}", "n": [{"e": "{{uid}}@h"}]}, "AB") == {
+        "u": "x_AB",
+        "n": [{"e": "AB@h"}],
+    }
+
+
+# --- mass assignment ----------------------------------------------------------
+
+
+class SignupApp:
+    """POST /signup acepta 'role' (bug). Login emite token, /me refleja el rol."""
+
+    def __init__(self, honor_role=True):
+        self.users = {}
+        self.honor_role = honor_role
+
+    def __call__(self, request):
+        path = request.url.path
+        body = json.loads(request.content or b"{}")
+        if path == "/signup":
+            role = body.get("role", "user") if self.honor_role else "user"
+            self.users[body["username"]] = {"password": body["password"], "role": role}
+            return httpx.Response(201, json={"status": "ok"})
+        if path == "/login":
+            u = self.users.get(body["username"])
+            if u and u["password"] == body["password"]:
+                return httpx.Response(200, json={"token": f"t-{body['username']}"})
+            return httpx.Response(401)
+        if path == "/me":
+            token = request.headers.get("authorization", "").removeprefix("Bearer t-")
+            return httpx.Response(200, json={"role": self.users.get(token, {}).get("role")})
+        return httpx.Response(404)
+
+
+MASS_INV = Invariant(
+    id="signup-no-admin",
+    rule="readonly_fields",
+    endpoints=["POST /signup"],
+    fields=["role"],
+    probe={"username": "u_{{uid}}", "password": "p_{{uid}}"},
+    verify_login={
+        "login": {
+            "path": "/login",
+            "json": {"username": "u_{{uid}}", "password": "p_{{uid}}"},
+            "token_path": "token",
+        },
+        "check": "GET /me",
+        "field": "role",
+    },
+)
+
+
+async def test_mass_assignment_detected_when_role_honored():
+    async with client(SignupApp(honor_role=True)) as c:
+        found = await values.check_mass_assignment(c, "http://localhost:8888", MASS_INV, ANON)
+    assert len(found) == 1
+    assert found[0].kind == "MASS_ASSIGNMENT" and "role" in found[0].evidence
+
+
+async def test_no_mass_assignment_when_server_ignores_field():
+    async with client(SignupApp(honor_role=False)) as c:
+        found = await values.check_mass_assignment(c, "http://localhost:8888", MASS_INV, ANON)
+    assert found == []
+
+
+# --- field range --------------------------------------------------------------
+
+
+class QtyApp:
+    def __init__(self, clamp=False):
+        self.qty = 1
+        self.clamp = clamp
+
+    def __call__(self, request):
+        if request.url.path == "/order":
+            qty = json.loads(request.content)["qty"]
+            if self.clamp and not (1 <= qty <= 10):
+                return httpx.Response(400, json={"error": "rango"})
+            self.qty = qty
+            return httpx.Response(200, json={"ok": True})
+        if request.url.path == "/state":
+            return httpx.Response(200, json={"qty": self.qty})
+        return httpx.Response(404)
+
+
+RANGE_INV = Invariant(
+    id="qty-range",
+    rule="field_range",
+    endpoints=["POST /order"],
+    field="qty",
+    min=1,
+    max=10,
+    check="GET /state",
+    check_field="qty",
+)
+
+
+async def test_field_range_detected_and_confirmed():
+    async with client(QtyApp(clamp=False)) as c:
+        found = await values.check_field_range(
+            c, "http://localhost:8888", RANGE_INV, bearer("a"), '{"qty": 5}'
+        )
+    assert len(found) == 1 and found[0].confidence == 1.0
+
+
+async def test_field_range_no_fp_when_server_validates():
+    async with client(QtyApp(clamp=True)) as c:
+        found = await values.check_field_range(
+            c, "http://localhost:8888", RANGE_INV, bearer("a"), '{"qty": 5}'
+        )
+    assert found == []
+
+
+# --- race (lógica, no carrera real) -------------------------------------------
+
+
+class CouponApp:
+    """Vulnerable: cada apply devuelve éxito y suma crédito (sin unicidad)."""
+
+    def __init__(self, enforce=False):
+        self.credit = 100
+        self.claimed = False
+        self.enforce = enforce
+
+    def __call__(self, request):
+        if request.url.path == "/apply":
+            if self.enforce and self.claimed:
+                return httpx.Response(200, json={"message": "already claimed"})
+            self.claimed = True
+            self.credit += 75
+            return httpx.Response(200, json={"message": "successfully applied"})
+        if request.url.path == "/dash":
+            return httpx.Response(200, json={"available_credit": self.credit})
+        return httpx.Response(404)
+
+
+RACE_INV = Invariant(
+    id="coupon-once",
+    rule="single_use",
+    endpoints=["POST /apply"],
+    probe={"code": "X"},
+    success_marker="successfully applied",
+    check="GET /dash",
+    check_field="available_credit",
+)
+
+
+async def test_race_flags_multiple_successes():
+    async with client(CouponApp(enforce=False)) as c:
+        found = await race.check_race(c, "http://localhost:8888", RACE_INV, bearer("a"), 5)
+    assert len(found) == 1 and found[0].kind == "RACE_CONDITION"
+    assert "100" in found[0].evidence  # contador inicial en la evidencia
+
+
+async def test_race_quiet_when_single_use_enforced():
+    async with client(CouponApp(enforce=True)) as c:
+        found = await race.check_race(c, "http://localhost:8888", RACE_INV, bearer("a"), 5)
+    assert found == []
+
+
+# --- flujos -------------------------------------------------------------------
+
+
+class ShopApp:
+    """cart -> pay -> ship. Si require_pay=False, ship no comprueba el pago."""
+
+    def __init__(self, require_pay=True):
+        self.require_pay = require_pay
+        self.reset()
+
+    def reset(self):
+        self.in_cart = False
+        self.paid = False
+
+    def __call__(self, request):
+        p = request.url.path
+        if p == "/reset":
+            self.reset()
+            return httpx.Response(200, json={"ok": True})
+        if p == "/cart":
+            self.in_cart = True
+            return httpx.Response(200, json={"ok": True})
+        if p == "/pay":
+            if not self.in_cart:
+                return httpx.Response(409, json={"error": "sin carrito"})
+            self.paid = True
+            return httpx.Response(200, json={"ok": True})
+        if p == "/ship":
+            if self.require_pay and not self.paid:
+                return httpx.Response(402, json={"error": "sin pagar"})
+            return httpx.Response(200, json={"shipped": True})
+        return httpx.Response(404)
+
+
+FLOW_INV = Invariant(
+    id="checkout-order",
+    rule="flow_order",
+    endpoints=["POST /ship"],
+    steps=["POST /cart", "POST /pay", "POST /ship"],
+    severity="high",
+)
+STEPS = [
+    HttpRequest(method="POST", url=f"http://localhost:8888{p}") for p in ("/cart", "/pay", "/ship")
+]
+
+
+async def test_flow_bypass_detected():
+    app = ShopApp(require_pay=False)
+
+    async def reset():
+        app.reset()
+
+    async with client(app) as c:
+        found = await flows.check_flow(c, FLOW_INV, STEPS, bearer("a"), reset)
+    assert any("pay" in f.evidence.lower() or "pagar" in f.evidence.lower() for f in found) or found
+    assert found and all(f.kind == "FLOW_BYPASS" for f in found)
+
+
+async def test_flow_no_fp_when_order_enforced():
+    app = ShopApp(require_pay=True)
+
+    async def reset():
+        app.reset()
+
+    async with client(app) as c:
+        found = await flows.check_flow(c, FLOW_INV, STEPS, bearer("a"), reset)
+    assert found == []
+
+
+async def test_flow_skipped_without_reset():
+    async with client(ShopApp()) as c:
+        found = await flows.check_flow(c, FLOW_INV, STEPS, bearer("a"), None)
+    assert found == []

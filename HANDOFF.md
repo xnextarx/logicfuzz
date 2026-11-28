@@ -10,9 +10,9 @@ verdad funciona, no con lo planeado.
 | -1 | Estructura, Makefile, pyproject (uv), ruff, docker-compose de laboratorios | hecho | `make lint` ok |
 | 0 | `safety`: lista blanca, detección de producción, rate limit, read-only, redacción | hecho | 31 (`tests/test_safety.py`) |
 | 1 | `ingest` (OpenAPI, HAR, usuarios), `invariants`, `engine` de control de acceso, `report` JSON/HTML + curl. Validación en crAPI y VAmPI. **v0.1** | hecho (v0.1.0) | 84 unitarios + 2 de laboratorio |
-| 2 | Flujos desde HAR (saltar/repetir/reordenar), carreras, manipulación de valores y mass assignment, dedup + verificación | pendiente | — |
+| 2 | Flujos desde HAR (saltar/reordenar), carreras, manipulación de valores y mass assignment, dedup + verificación | hecho | 97 unitarios + 3 de laboratorio |
 | 3 | Sugerencia de invariantes con Ollama (opcional, aprobación humana), SARIF, GitHub Action de ejemplo | pendiente | — |
-| T | README, docs/THREAT_MODEL.md, docs/USAGE.md, tabla de resultados | pendiente | — |
+| T | README, docs/THREAT_MODEL.md, docs/USAGE.md, tabla de resultados | hecho (README + docs) | — |
 
 ## Plan por fases
 
@@ -102,6 +102,36 @@ sin aprobación explícita. SARIF y una GitHub Action de ejemplo.
 - Los tests que necesitan los laboratorios llevan la marca `lab` y no corren
   en `make test`; se ejecutan con `make test-lab`.
 
+## Decisiones (Fase 2)
+
+- **Un check por tipo de regla**: `mass_assignment`→`readonly_fields`,
+  `values`→`field_range`, `race`→`single_use`, `flows`→`flow_order`. Se
+  activan con `checks:` en la config (por defecto solo `access`).
+- **Confirmar el efecto, no el 2xx**: un POST que devuelve 200 no prueba
+  nada. Mass assignment se confirma leyendo de vuelta el campo (vía
+  `verify_login` para altas con sesión propia, o `check`/`check_field`).
+  `field_range` se confirma releyendo el valor guardado; sin `check` baja la
+  confianza a 0.6. Esto es lo que mantiene los falsos positivos en 0.
+- **`{{uid}}`** en `probe`/`verify_login`: cada intento de mass assignment en
+  un endpoint de alta crea una entidad nueva, así la prueba es repetible.
+- **Carreras y rate limit**: el rate limit espacia los arranques; si es bajo
+  cierra la ventana de carrera. Por eso `crapi` tiene `rate_limit: 100` en
+  `targets.yaml` y la carrera usa `race_concurrency: 30`. A rate 20 (50 ms)
+  la carrera del cupón no se reproducía; a rate 100 (10 ms) sí (15-20 de 30).
+- **Carreras/flujos no corren en `--read-only`**: modifican estado.
+- **Flujos con reset entre intentos**: para que saltar/reordenar un paso sea
+  reproducible, antes de cada intento se ejecuta el `setup` global (reset).
+  Sin reset fiable el check se omite. Validado de forma determinista con una
+  app mock (`tests/test_phase2.py`), no contra los laboratorios: ninguno
+  tiene un flujo multistep reseteable limpio.
+- **Carreras no reproducibles con mock**: el transporte mock es síncrono y
+  atómico, no hay carrera real. Se prueba la *lógica* del check con el mock y
+  la carrera real contra crAPI.
+- **`new-coupon` de crAPI no sirve para la carrera**: los cupones acuñados por
+  admin no los encuentra `apply_coupon` ("Coupon not found"). La carrera usa
+  el cupón sembrado TRAC075 con un usuario que no lo haya canjeado; el test
+  salta si no queda ninguno fresco (es destructivo, pide `make lab-reset`).
+
 ## Resultados de validación (Fase 1)
 
 `make test-lab` contra los laboratorios locales, 2026-11-28:
@@ -113,6 +143,22 @@ sin aprobación explícita. SARIF y una GitHub Action de ejemplo.
 
 El +1 de crAPI es `DELETE /identity/api/v2/admin/videos/{video_id}` con un
 usuario normal: borra el vídeo, así que solo se observa tras `make lab-reset`.
+
+## Resultados de validación (Fase 2)
+
+Mismos laboratorios, tras `make lab-reset` (estado fresco). Cifras de
+`uv run logicfuzz run` con todos los checks activos:
+
+| Objetivo | Hallazgos totales | Nuevos en Fase 2 | Falsos positivos | Peticiones | Tiempo |
+|----------|-------------------|------------------|------------------|------------|--------|
+| VAmPI | 6 | 1 mass assignment (`POST /users/v1/register` con `admin:true`) | 0 | 93 | 4.8 s |
+| crAPI | 7 | 1 carrera (`apply_coupon`: 15-30 de 30 aplican el cupón, crédito ×N) | 0 | 183 | 6.1 s |
+
+Los checks `values` y `flows` están implementados y probados de forma
+determinista en `tests/test_phase2.py` (detección y ausencia de falsos
+positivos); no se fuerzan contra estos laboratorios por falta de un objetivo
+limpio (ningún campo numérico con rango de negocio claro en VAmPI/crAPI, y
+ningún flujo multistep reseteable).
 
 ## Cómo retomar
 

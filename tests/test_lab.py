@@ -9,8 +9,10 @@ import httpx
 import pytest
 
 from logicfuzz.config import load_config
-from logicfuzz.engine import runner
-from logicfuzz.safety import load_targets
+from logicfuzz.engine import race, runner
+from logicfuzz.ingest.users import session_for
+from logicfuzz.invariants import Invariant
+from logicfuzz.safety import SafetyPolicy, load_targets, make_client
 
 pytestmark = pytest.mark.lab
 
@@ -21,6 +23,7 @@ EXPECTED = {
         ("BOLA", "PUT /users/v1/{username}/email"),
         ("BFLA", "GET /users/v1/_debug"),
         ("UNAUTHENTICATED_ACCESS", "GET /users/v1/_debug"),
+        ("MASS_ASSIGNMENT", "POST /users/v1/register"),
     },
     "crapi": {
         ("BOLA", "GET /identity/api/v2/vehicle/{vehicleId}/location"),
@@ -31,8 +34,15 @@ EXPECTED = {
         ("UNAUTHENTICATED_ACCESS", "GET /workshop/api/shop/return_qr_code"),
     },
 }
-# Solo aparecen la primera vez tras make lab-reset: la prueba es destructiva.
-ONE_SHOT = {"crapi": {("BFLA", "DELETE /identity/api/v2/admin/videos/{video_id}")}}
+# Solo aparecen la primera vez tras make lab-reset: cambian estado y no se
+# repiten en la siguiente ejecución sin resetear (DELETE destructivo, cupón
+# ya canjeado). No se exigen, pero tampoco cuentan como falso positivo.
+ONE_SHOT = {
+    "crapi": {
+        ("BFLA", "DELETE /identity/api/v2/admin/videos/{video_id}"),
+        ("RACE_CONDITION", "POST /workshop/api/shop/apply_coupon"),
+    }
+}
 
 
 def _up(url: str) -> bool:
@@ -55,3 +65,58 @@ async def test_lab(name):
     false_positives = got - EXPECTED[name] - ONE_SHOT.get(name, set())
     assert not missing, f"no detectados: {missing}"
     assert not false_positives, f"falsos positivos: {false_positives}"
+
+
+async def test_crapi_coupon_race():
+    """Carrera del cupón TRAC075 sembrado, con un usuario que no lo ha canjeado.
+
+    Es reproducible tras ``make lab-reset``. Si el estado no está fresco (el
+    usuario ya tiene crédito modificado), se salta en lugar de dar un falso
+    fallo: la prueba es inherentemente destructiva.
+    """
+    targets = load_targets("targets.yaml")
+    base = targets.by_name("crapi").base_url
+    if not _up(base):
+        pytest.skip("crapi no está levantado")
+
+    seeded = [
+        ("adam007@example.com", "adam007!123"),
+        ("pogba006@example.com", "pogba006!123"),
+        ("robot001@example.com", "robot001!123"),
+    ]
+    async with make_client(SafetyPolicy(targets)) as c:
+        victim = None
+        for email, pw in seeded:
+            s = await _login(c, base, email, pw)
+            dash = await c.get(f"{base}/identity/api/v2/user/dashboard", headers=s.headers)
+            if dash.json()["available_credit"] == 100.0:
+                victim = s
+                break
+        if victim is None:
+            pytest.skip("ningún usuario con crédito fresco; hace falta make lab-reset")
+
+        inv = Invariant(
+            id="coupon-race",
+            rule="single_use",
+            endpoints=["POST /workshop/api/shop/apply_coupon"],
+            probe={"coupon_code": "TRAC075", "amount": 75},
+            success_marker="successfully applied",
+            check="GET /identity/api/v2/user/dashboard",
+            check_field="available_credit",
+        )
+        found = await race.check_race(c, base, inv, victim, concurrency=25)
+    assert found, "la carrera del cupón no se reprodujo (sube rate_limit o concurrencia)"
+    assert found[0].kind == "RACE_CONDITION"
+
+
+async def _login(client, base, email, password):
+    r = await client.post(
+        f"{base}/identity/api/auth/login", json={"email": email, "password": password}
+    )
+    return session_for(_dummy_user(email), r.json()["token"])
+
+
+def _dummy_user(name):
+    from logicfuzz.ingest.users import User
+
+    return User(name=name.split("@")[0], token="x", scheme="bearer")
