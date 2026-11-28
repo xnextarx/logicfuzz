@@ -202,3 +202,37 @@ def test_body_schema_allof_oneof_and_path_params_refs():
     assert op.readonly_fields == ["id"]
     assert op.path_params == ["petId"]
     assert op.query_params == ["page"]
+
+
+def test_har_variantes_burp_zap():
+    har = {
+        "log": {
+            "entries": [
+                {
+                    "request": {
+                        "method": "post",
+                        "url": "http://localhost:5002/login",
+                        "headers": [{"name": ":authority", "value": "x"}],
+                        "postData": {"params": [{"name": "u", "value": "a b"}, {"name": "p"}]},
+                    },
+                    "response": {
+                        "status": 200,
+                        "content": {"text": "eyJvayI6IHRydWV9", "encoding": "base64"},
+                    },
+                },
+                {
+                    "request": {"method": "GET", "url": "http://localhost:5002/x"},
+                    "response": {
+                        "status": 200,
+                        "content": {"text": "no-b64!", "encoding": "base64"},
+                    },
+                },
+            ]
+        }
+    }
+    a, b = parse_har(har, base_url="http://localhost:5002")
+    assert a.request.method == "POST"
+    assert a.request.body == "u=a+b&p="
+    assert a.request.headers == {}
+    assert a.response.body == '{"ok": true}'
+    assert b.response.body == "no-b64!"

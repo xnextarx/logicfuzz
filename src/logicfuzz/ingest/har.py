@@ -7,9 +7,12 @@ reproducir, nunca se reutilizan las grabadas.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
 import httpx
 from pydantic import BaseModel
@@ -66,7 +69,7 @@ def parse_har(data: dict[str, Any], base_url: str | None = None) -> list[HarEntr
             for h in req.get("headers", [])
             if h["name"].lower() not in DROP_HEADERS and not h["name"].startswith(":")
         }
-        body = (req.get("postData") or {}).get("text")
+        body = _request_body(req.get("postData"))
         entries.append(
             HarEntry(
                 request=HttpRequest(
@@ -83,6 +86,28 @@ def parse_har(data: dict[str, Any], base_url: str | None = None) -> list[HarEntr
     return entries
 
 
+def _request_body(post: dict | None) -> str | None:
+    if not post:
+        return None
+    if post.get("text"):
+        return post["text"]
+    # algunos exportadores solo rellenan params (formularios)
+    params = post.get("params") or []
+    if params:
+        return urlencode([(p["name"], p.get("value", "")) for p in params])
+    return None
+
+
+def _decode_content(content: dict) -> str:
+    text = content.get("text") or ""
+    if content.get("encoding") == "base64" and text:
+        try:
+            return base64.b64decode(text, validate=True).decode("utf-8", errors="replace")
+        except (binascii.Error, ValueError):
+            return text
+    return text
+
+
 def _response(raw: dict | None) -> HttpResponse | None:
     if not raw:
         return None
@@ -90,7 +115,7 @@ def _response(raw: dict | None) -> HttpResponse | None:
     return HttpResponse(
         status=raw.get("status", 0),
         headers={h["name"]: h["value"] for h in raw.get("headers", [])},
-        body=content.get("text") or "",
+        body=_decode_content(content),
     )
 
 
