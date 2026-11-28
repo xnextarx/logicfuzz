@@ -119,4 +119,4 @@ make test-lab # validación contra los laboratorios (make lab-up antes)
 
 ## Licencia
 
-Apache-2.0.
+Apache-2.0, ver [LICENSE](LICENSE).
