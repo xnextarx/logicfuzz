@@ -85,8 +85,9 @@ levantado como objetivo adicional; aún no trae invariantes de ejemplo.
 ## Limitaciones
 
 - Las invariantes las escribe una persona: logicfuzz prueba lo que le
-  declaras, no adivina las reglas de negocio (la Fase 3 sugiere invariantes
-  con un modelo local opcional, siempre con aprobación humana).
+  declaras, no adivina las reglas de negocio. `logicfuzz suggest` puede
+  proponerlas con un modelo local opcional, pero siempre con aprobación
+  humana (ver abajo).
 - La detección de acceso compara respuestas por similitud; umbral
   configurable (`similarity_threshold`). Objetos muy parecidos entre usuarios
   pueden bajar la confianza.
@@ -95,11 +96,18 @@ levantado como objetivo adicional; aún no trae invariantes de ejemplo.
 - Solo se resuelven `$ref` locales del OpenAPI.
 - Sin cobertura de GraphQL ni gRPC: HTTP/JSON y formularios.
 
-## IA opcional (Fase 3)
+## SARIF e integración continua
 
-La sugerencia de invariantes usa un modelo **local** vía Ollama y es siempre
-opcional: si Ollama no está, se desactiva y el resto funciona igual. No se usa
-ninguna API de pago.
+`--format sarif` genera un `report.sarif` para GitHub code scanning. Hay un
+workflow de ejemplo en `.github/workflows/logicfuzz.yml` que levanta VAmPI, lo
+prueba y sube el resultado.
+
+## IA opcional (local)
+
+`logicfuzz suggest --openapi spec.json` propone invariantes leyendo el OpenAPI
+con un modelo **local** vía Ollama. Es siempre opcional (si Ollama no está, se
+desactiva y el resto funciona igual), nunca aplica nada solo —escribe las
+sugerencias para que una persona las apruebe— y no usa ninguna API de pago.
 
 ## Desarrollo
 
