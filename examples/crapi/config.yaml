@@ -1,0 +1,41 @@
+# logicfuzz contra crAPI (laboratorio local, ver docker-compose.yml).
+# Usuarios sembrados por crAPI; sus contraseñas son públicas y solo valen
+# en el laboratorio. Se pueden sobrescribir con variables de entorno.
+target: crapi
+openapi: openapi.json
+invariants: ../../invariants/crapi.yaml
+
+users:
+  - name: adam
+    role: user
+    login:
+      path: /identity/api/auth/login
+      json: {email: adam007@example.com, password: "${CRAPI_ADAM_PASSWORD:-adam007!123}"}
+      token_path: token
+    objects: &own-objects
+      vehicleId: {from: "GET /identity/api/v2/vehicle/vehicles", path: "0.uuid"}
+      order_id: {from: "GET /workshop/api/shop/orders/all", path: "orders.0.id"}
+      video_id: {from: "GET /identity/api/v2/user/dashboard", path: "video_id"}
+
+  - name: pogba
+    role: user
+    login:
+      path: /identity/api/auth/login
+      json: {email: pogba006@example.com, password: "${CRAPI_POGBA_PASSWORD:-pogba006!123}"}
+      token_path: token
+    objects: *own-objects
+
+  - name: admin
+    role: admin
+    login:
+      path: /identity/api/auth/login
+      json: {email: admin@example.com, password: "${CRAPI_ADMIN_PASSWORD:-Admin!123}"}
+      token_path: token
+    objects:
+      video_id: {from: "GET /identity/api/v2/user/dashboard", path: "video_id"}
+
+# Endpoints que no tiene sentido repetir en masa en el laboratorio.
+skip_endpoints:
+  - "POST /identity/api/auth/*"
+  - "POST /identity/api/v2/user/videos"
+  - "POST /identity/api/v2/user/pictures"

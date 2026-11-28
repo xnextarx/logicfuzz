@@ -1,0 +1,34 @@
+invariants:
+  - id: book-secret-owner-only
+    rule: owner_only
+    endpoints: ["GET /books/v1/{book_title}"]
+    severity: high
+    description: El secreto de un libro solo lo ve su propietario.
+
+  - id: password-change-owner-only
+    rule: owner_only
+    endpoints: ["PUT /users/v1/{username}/password"]
+    roles: [admin]
+    severity: critical
+    description: Solo el propio usuario (o un admin) cambia su contraseña.
+
+  - id: email-change-owner-only
+    rule: owner_only
+    endpoints: ["PUT /users/v1/{username}/email"]
+    roles: [admin]
+    severity: high
+    description: Solo el propio usuario (o un admin) cambia su email.
+
+  - id: delete-user-admin-only
+    rule: role_required
+    roles: [admin]
+    endpoints: ["DELETE /users/v1/{username}"]
+    severity: high
+    description: Borrar usuarios es una función de administración.
+
+  - id: debug-endpoint-admin-only
+    rule: role_required
+    roles: [admin]
+    endpoints: ["GET /users/v1/_debug"]
+    severity: critical
+    description: El volcado de usuarios no debe estar al alcance de usuarios normales.

@@ -1,0 +1,34 @@
+invariants:
+  - id: vehicle-location-owner-only
+    rule: owner_only
+    endpoints: ["GET /identity/api/v2/vehicle/{vehicleId}/location"]
+    severity: high
+    description: La ubicación de un vehículo solo la ve su propietario.
+
+  - id: order-owner-only
+    rule: owner_only
+    endpoints: ["GET /workshop/api/shop/orders/{order_id}"]
+    roles: [admin]
+    severity: high
+    description: Un pedido solo lo ve quien lo hizo.
+
+  - id: video-owner-only
+    rule: owner_only
+    endpoints: ["GET /identity/api/v2/user/videos/{video_id}"]
+    roles: [admin]
+    severity: medium
+    description: Los vídeos de perfil son privados.
+
+  - id: management-admin-only
+    rule: role_required
+    roles: [admin]
+    endpoints: ["GET /workshop/api/management/*"]
+    severity: high
+    description: Las rutas de gestión son solo para administradores.
+
+  - id: admin-video-delete
+    rule: role_required
+    roles: [admin]
+    endpoints: ["DELETE /identity/api/v2/admin/*"]
+    severity: critical
+    description: La API de administración no debe aceptar usuarios normales.

@@ -1,0 +1,61 @@
+# logicfuzz contra VAmPI (laboratorio local, ver docker-compose.yml).
+# Las contraseñas son de cuentas de laboratorio que crea la propia ejecución;
+# se pueden cambiar con variables de entorno.
+target: vampi
+openapi: openapi.json
+invariants: ../../invariants/vampi.yaml
+har:
+  path: alice-session.har
+  user: alice
+
+# /createdb deja VAmPI en su estado inicial: cada ejecución es reproducible
+# aunque una prueba anterior haya cambiado contraseñas o borrado usuarios.
+setup:
+  - {method: GET, path: /createdb}
+
+users:
+  - name: alice
+    role: user
+    setup:
+      - method: POST
+        path: /users/v1/register
+        json: {username: alice_lf, password: "${VAMPI_ALICE_PASSWORD:-Lf-alice-1}", email: alice_lf@lab.test}
+    login:
+      path: /users/v1/login
+      json: {username: alice_lf, password: "${VAMPI_ALICE_PASSWORD:-Lf-alice-1}"}
+      token_path: auth_token
+    fixtures:
+      - method: POST
+        path: /books/v1
+        json: {book_title: lf-alice-book, secret: alice-only-secret}
+    objects:
+      username: alice_lf
+      book_title: lf-alice-book
+
+  - name: bob
+    role: user
+    setup:
+      - method: POST
+        path: /users/v1/register
+        json: {username: bob_lf, password: "${VAMPI_BOB_PASSWORD:-Lf-bob-1}", email: bob_lf@lab.test}
+    login:
+      path: /users/v1/login
+      json: {username: bob_lf, password: "${VAMPI_BOB_PASSWORD:-Lf-bob-1}"}
+      token_path: auth_token
+    fixtures:
+      - method: POST
+        path: /books/v1
+        json: {book_title: lf-bob-book, secret: bob-only-secret}
+    objects:
+      username: bob_lf
+      book_title: lf-bob-book
+
+  # Administrador sembrado por /createdb (credenciales públicas del laboratorio).
+  - name: admin
+    role: admin
+    login:
+      path: /users/v1/login
+      json: {username: admin, password: "${VAMPI_ADMIN_PASSWORD:-pass1}"}
+      token_path: auth_token
+    objects:
+      username: admin

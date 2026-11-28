@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>logicfuzz · {{ r.target }}</title>
+<style>
+  :root { --bg:#fff; --fg:#1d1d1f; --muted:#666; --line:#e3e3e3; --code:#f5f5f7;
+          --critical:#8b0000; --high:#c0392b; --medium:#c77700; --low:#4a6fa5; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#141414; --fg:#e8e8e8; --muted:#9a9a9a; --line:#2e2e2e; --code:#1e1e1e; }
+  }
+  body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui,sans-serif;
+         max-width:1000px; margin:0 auto; padding:24px 16px; }
+  h1 { font-size:1.4rem; margin:0 0 4px; }
+  .meta { color:var(--muted); font-size:.9rem; }
+  table { border-collapse:collapse; width:100%; margin:16px 0; font-size:.9rem; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
+  details { border:1px solid var(--line); border-radius:6px; margin:10px 0; padding:8px 12px; }
+  summary { cursor:pointer; font-weight:600; }
+  .sev { display:inline-block; min-width:64px; color:#fff; border-radius:4px; padding:1px 6px;
+         font-size:.8rem; text-align:center; margin-right:6px; }
+  .critical { background:var(--critical); } .high { background:var(--high); }
+  .medium { background:var(--medium); } .low { background:var(--low); }
+  pre { background:var(--code); padding:8px; border-radius:4px; overflow-x:auto;
+        white-space:pre-wrap; word-break:break-all; font-size:.82rem; }
+  .step { margin-top:10px; }
+  .muted { color:var(--muted); }
+</style>
+</head>
+<body>
+<h1>logicfuzz — {{ r.target }}</h1>
+<div class="meta">
+  {{ r.base_url }} · {{ r.started }} · {{ r.duration_s }} s · {{ r.requests_sent }} peticiones ·
+  {{ r.actions }} acciones · checks: {{ r.checks | join(", ") }}{% if r.read_only %} · read-only{% endif %}
+  · v{{ r.version }}
+</div>
+
+<table>
+  <tr><th>Tipo</th><th>Hallazgos</th></tr>
+  {% for kind, n in r.summary.by_kind.items() %}<tr><td>{{ kind }}</td><td>{{ n }}</td></tr>{% endfor %}
+  {% if not r.findings %}<tr><td colspan="2" class="muted">Sin hallazgos verificados.</td></tr>{% endif %}
+</table>
+
+{% for f in r.findings %}
+<details>
+  <summary><span class="sev {{ f.severity }}">{{ f.severity }}</span>{{ f.title }}</summary>
+  <p>{{ f.evidence }}</p>
+  <p class="muted">
+    {{ f.kind }} · invariante <code>{{ f.invariant_id }}</code> · propietario {{ f.owner or "—" }} ·
+    actor {{ f.attacker or "—" }} · confianza {{ f.confidence }} · reproducido {{ f.reproduced }}×
+  </p>
+  {% if f.token_vars %}
+  <p class="muted">Antes de reproducir: {% for v in f.token_vars %}<code>export {{ v }}=…</code> {% endfor %}</p>
+  {% endif %}
+  {% for s in f.steps %}
+  <div class="step">
+    <strong>{{ loop.index }}. {{ s.actor }}</strong>
+    {% if s.response %}<span class="muted">→ HTTP {{ s.response.status }} ({{ s.response.elapsed_ms }} ms)</span>{% endif %}
+    {% if s.note %}<span class="muted"> · {{ s.note }}</span>{% endif %}
+    <pre>{{ s.curl }}</pre>
+    {% if s.response and s.response.body_preview %}<pre>{{ s.response.body_preview }}</pre>{% endif %}
+  </div>
+  {% endfor %}
+</details>
+{% endfor %}
+</body>
+</html>

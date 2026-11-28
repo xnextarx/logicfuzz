@@ -1,0 +1,22 @@
+# Lista blanca de objetivos. logicfuzz se niega a enviar nada a un host:puerto
+# que no esté aquí. Añade solo sistemas propios o con autorización escrita.
+#
+# environment: lab | staging | production
+#   production (o un dominio que lo parezca) exige --i-have-authorization.
+# rate_limit: peticiones por segundo como máximo hacia ese objetivo.
+
+targets:
+  - name: crapi
+    base_url: http://localhost:8888
+    environment: lab
+    rate_limit: 20
+
+  - name: vampi
+    base_url: http://localhost:5002
+    environment: lab
+    rate_limit: 20
+
+  - name: juice-shop
+    base_url: http://localhost:3000
+    environment: lab
+    rate_limit: 20

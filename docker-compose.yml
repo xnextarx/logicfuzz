@@ -1,0 +1,27 @@
+# Laboratorios deliberadamente vulnerables para validar logicfuzz.
+# Todo se publica solo en 127.0.0.1. No exponer a la red.
+#
+#   crAPI      http://localhost:8888
+#   Juice Shop http://localhost:3000
+#   VAmPI      http://localhost:5002
+
+include:
+  - lab/crapi/compose.yml
+
+services:
+  juice-shop:
+    image: bkimminich/juice-shop:v20.4.0
+    container_name: lf-juice-shop
+    ports:
+      - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+
+  vampi:
+    image: erev0s/vampi:latest
+    container_name: lf-vampi
+    environment:
+      - vulnerable=1
+      - tokentimetolive=3600
+    ports:
+      - "127.0.0.1:5002:5000"
+    restart: unless-stopped

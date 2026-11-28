@@ -1,0 +1,114 @@
+"""Invariantes de negocio declaradas en YAML.
+
+Cada invariante tiene un ``rule`` de un conjunto cerrado. Preferimos un
+vocabulario pequeño y bien probado a un mini-lenguaje de expresiones: es más
+fácil de revisar por una persona y de comprobar de forma determinista.
+
+    invariants:
+      - id: books-owner-only
+        rule: owner_only
+        endpoints: ["GET /books/v1/{book_title}"]
+        severity: high
+"""
+
+from __future__ import annotations
+
+from fnmatch import fnmatchcase
+from pathlib import Path
+from typing import Literal
+
+import yaml
+from pydantic import BaseModel, Field, model_validator
+
+from logicfuzz.model import Severity
+
+Rule = Literal[
+    "owner_only",  # solo el propietario del objeto puede leerlo o modificarlo
+    "role_required",  # solo los roles listados pueden invocar el endpoint
+    "auth_required",  # sin credenciales debe fallar
+    "flow_order",  # los pasos deben ocurrir en este orden, sin saltarse ninguno
+    "single_use",  # la acción no debe tener efecto dos veces (repetición o carrera)
+    "field_range",  # un campo de entrada debe estar en [min, max]
+    "readonly_fields",  # el cliente no debe poder fijar estos campos
+]
+
+
+class Invariant(BaseModel):
+    id: str
+    rule: Rule
+    endpoints: list[str] = Field(min_length=1)
+    description: str = ""
+    severity: Severity = "high"
+    roles: list[str] = Field(default_factory=list)
+    steps: list[str] = Field(default_factory=list)
+    field: str | None = None
+    min: float | None = None
+    max: float | None = None
+    fields: list[str] = Field(default_factory=list)
+    # Endpoint GET para comprobar el efecto de una acción (single_use, field_range...)
+    check: str | None = None
+
+    @model_validator(mode="after")
+    def _params_for_rule(self) -> Invariant:
+        need = {
+            "role_required": ("roles", self.roles),
+            "flow_order": ("steps", self.steps),
+            "field_range": ("field", self.field),
+            "readonly_fields": ("fields", self.fields),
+        }
+        if self.rule in need:
+            name, value = need[self.rule]
+            if not value:
+                raise ValueError(f"{self.id}: la regla {self.rule} necesita '{name}'")
+        if self.rule == "field_range" and self.min is None and self.max is None:
+            raise ValueError(f"{self.id}: field_range necesita 'min' o 'max'")
+        if self.rule == "flow_order" and len(self.steps) < 2:
+            raise ValueError(f"{self.id}: flow_order necesita al menos dos pasos")
+        for ep in self.endpoints + self.steps:
+            _split(ep)
+        return self
+
+    def applies_to(self, endpoint: str) -> bool:
+        method, path = _split(endpoint)
+        for pattern in self.endpoints:
+            if pattern == "*":
+                return True
+            pm, pp = _split(pattern)
+            if (pm == "*" or pm == method) and fnmatchcase(path, pp):
+                return True
+        return False
+
+
+class InvariantSet(BaseModel):
+    invariants: list[Invariant] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _unique_ids(self) -> InvariantSet:
+        ids = [i.id for i in self.invariants]
+        dupes = {i for i in ids if ids.count(i) > 1}
+        if dupes:
+            raise ValueError(f"ids de invariante repetidos: {sorted(dupes)}")
+        return self
+
+    def for_endpoint(self, endpoint: str, rule: Rule | None = None) -> list[Invariant]:
+        return [
+            i
+            for i in self.invariants
+            if i.applies_to(endpoint) and (rule is None or i.rule == rule)
+        ]
+
+    def by_rule(self, rule: Rule) -> list[Invariant]:
+        return [i for i in self.invariants if i.rule == rule]
+
+
+def _split(endpoint: str) -> tuple[str, str]:
+    if endpoint == "*":
+        return "*", "*"
+    method, _, path = endpoint.strip().partition(" ")
+    if not path.startswith("/"):
+        raise ValueError(f"endpoint mal formado (se espera 'METODO /ruta'): {endpoint!r}")
+    return method.upper(), path
+
+
+def load_invariants(path: str | Path) -> InvariantSet:
+    return InvariantSet.model_validate(yaml.safe_load(Path(path).read_text()) or {})
