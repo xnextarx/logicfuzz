@@ -7,6 +7,8 @@ publicación en PyPI.
 ## [Sin publicar]
 
 ### Añadido
+- `logicfuzz explain <report.json> [--id HUELLA]`: explica en claro la regla
+  violada, los actores implicados y por qué cuenta como fallo. Sin red ni secretos.
 - Informe Markdown (`--format md` → `report.md`): tabla de hallazgos y
   reproducción en curl con `${LF_TOKEN_*}`, para PR/issue. Sin secretos.
 - `logicfuzz diff <base.json> <nuevo.json> [--format text|md]`: lista hallazgos

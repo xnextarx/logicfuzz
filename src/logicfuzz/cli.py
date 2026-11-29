@@ -158,6 +158,23 @@ def diff(
 
 
 @app.command()
+def explain(
+    report: Path = typer.Argument(..., exists=True, dir_okay=False),
+    id: str = typer.Option(None, "--id", help="huella KIND|ENDPOINT|INVARIANTE"),
+) -> None:
+    """Explica en claro cada hallazgo de un report.json."""
+    from .explain import explain_all
+    from .report import findings_from_report
+
+    try:
+        found = findings_from_report(json.loads(report.read_text()))
+    except (ValueError, KeyError, TypeError, ValidationError) as exc:
+        log.error("report.json inválido: %s", _short(exc))
+        raise typer.Exit(2) from exc
+    typer.echo(explain_all(found, id), nl=False)
+
+
+@app.command()
 def suggest(
     openapi: Path = typer.Option(..., "--openapi", exists=True, dir_okay=False),
     out: Path = typer.Option(Path("invariants/suggested.yaml"), "--out", "-o"),

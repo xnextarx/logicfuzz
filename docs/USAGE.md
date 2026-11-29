@@ -262,3 +262,8 @@ uv run logicfuzz run -c examples/vampi/config.yaml \
 `logicfuzz diff base.json nuevo.json [--format md]` lista los hallazgos nuevos,
 resueltos y los cambios de confianza entre dos `report.json` (por huella).
 Complementa a `--baseline`, que decide pasa/falla.
+
+## Explicar hallazgos
+
+`logicfuzz explain report.json [--id KIND|ENDPOINT|INVARIANTE]` describe cada
+hallazgo: regla violada, objeto y atacante, evidencia redactada y pasos.
