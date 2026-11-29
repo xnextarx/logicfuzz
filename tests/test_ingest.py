@@ -236,3 +236,20 @@ def test_har_variantes_burp_zap():
     assert a.request.headers == {}
     assert a.response.body == '{"ok": true}'
     assert b.response.body == "no-b64!"
+
+
+@pytest.mark.parametrize(
+    ("contenido", "esperado"),
+    [("users: [\n", "configuración inválida"), ('{"target": "x"}', "users")],
+)
+def test_cli_config_invalida_sale_con_mensaje(tmp_path, caplog, contenido, esperado):
+    from typer.testing import CliRunner
+
+    from logicfuzz.cli import app
+
+    cfg = tmp_path / "c.yaml"
+    cfg.write_text(contenido)
+    res = CliRunner().invoke(app, ["run", "-c", str(cfg), "--targets", "targets.yaml"])
+    assert res.exit_code == 2
+    assert "Traceback" not in res.output
+    assert esperado in caplog.text

@@ -5,6 +5,8 @@ import logging
 from pathlib import Path
 
 import typer
+import yaml
+from pydantic import ValidationError
 
 from .ai import ollama
 from .config import load_config
@@ -28,6 +30,12 @@ def main(verbose: bool = typer.Option(False, "-v", "--verbose")) -> None:
     )
     logging.getLogger("httpx").setLevel(logging.DEBUG if verbose else logging.WARNING)
     install_log_redaction()
+
+
+def _short(exc: Exception) -> str:
+    if isinstance(exc, ValidationError):
+        return "; ".join(f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors())
+    return " ".join(str(exc).split())
 
 
 @app.command()
@@ -57,7 +65,11 @@ def run(
     """Ejecuta las comprobaciones configuradas contra un objetivo de la lista blanca."""
     if fail_on not in runner.FAIL_LEVELS:
         raise typer.BadParameter(f"--fail-on debe ser uno de {', '.join(runner.FAIL_LEVELS)}")
-    cfg = load_config(config)
+    try:
+        cfg = load_config(config)
+    except (yaml.YAMLError, ValidationError, ValueError, KeyError, OSError) as exc:
+        log.error("configuración inválida en %s: %s", config, _short(exc))
+        raise typer.Exit(2) from exc
     try:
         result = asyncio.run(
             runner.run(
