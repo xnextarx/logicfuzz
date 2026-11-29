@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from .baseline import load_baseline, partition_new, save_baseline
 from .config import load_config
 from .engine import runner
 from .ingest.openapi import load_spec
-from .report import write_reports
+from .report import render_reports, write_reports
 from .safety import SafetyError, load_targets
 from .safety.guard import production_reasons
 from .safety.redact import install_log_redaction
@@ -112,6 +113,25 @@ def run(
         typer.echo(f"{len(gated)} nuevos · {len(seen)} ya en la línea base")
     if runner.meets_gate(gated, fail_on):
         raise typer.Exit(1)
+
+
+@app.command()
+def render(
+    report: Path = typer.Argument(..., exists=True, dir_okay=False),
+    formats: str = typer.Option("html,sarif", "--format", help="html,sarif"),
+    out: Path = typer.Option(Path("reports/render"), "--out", "-o"),
+) -> None:
+    """Regenera informes desde un report.json guardado, sin tocar el objetivo."""
+    from .report import findings_from_report
+
+    try:
+        data = json.loads(report.read_text())
+        findings_from_report(data)
+    except (ValueError, KeyError, TypeError, ValidationError) as exc:
+        log.error("report.json inválido en %s: %s", report, _short(exc))
+        raise typer.Exit(2) from exc
+    for path in render_reports(data, out, tuple(formats.split(","))):
+        typer.echo(f"  {path}")
 
 
 @app.command()

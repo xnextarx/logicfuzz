@@ -105,3 +105,32 @@ def test_policy_is_not_widened_by_config(cfg):
     # El config nombra un objetivo, pero la lista blanca la pasa quien ejecuta.
     assert not hasattr(cfg, "targets")
     assert SafetyPolicy(Targets(targets=[])).targets.find("http://localhost:8888") is None
+
+
+async def test_render_from_saved_json(cfg, targets, tmp_path):
+    from typer.testing import CliRunner
+
+    from logicfuzz.cli import app
+
+    result = await runner.run(cfg, targets, transport=ToyShop().transport())
+    write_reports(result, tmp_path / "run", ("json",))
+    src = tmp_path / "run" / "report.json"
+    res = CliRunner().invoke(
+        app, ["render", str(src), "--format", "html,sarif", "--out", str(tmp_path / "r")]
+    )
+    assert res.exit_code == 0, res.output
+    sarif = json.loads((tmp_path / "r" / "report.sarif").read_text())
+    n = len(json.loads(src.read_text())["findings"])
+    assert n > 0 and len(sarif["runs"][0]["results"]) == n
+    text = (tmp_path / "r" / "report.html").read_text() + json.dumps(sarif)
+    assert "tok-alice" not in text and "tok-bob" not in text and "pw-a" not in text
+
+
+def test_render_rejects_bad_json(tmp_path):
+    from typer.testing import CliRunner
+
+    from logicfuzz.cli import app
+
+    bad = tmp_path / "x.json"
+    bad.write_text("{no")
+    assert CliRunner().invoke(app, ["render", str(bad)]).exit_code == 2

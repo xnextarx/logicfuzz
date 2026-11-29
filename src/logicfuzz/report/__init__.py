@@ -10,7 +10,7 @@ from typing import Any
 from jinja2 import Environment, PackageLoader, select_autoescape
 
 from logicfuzz import __version__
-from logicfuzz.model import Exchange, Finding
+from logicfuzz.model import Exchange, Finding, HttpRequest
 from logicfuzz.safety.redact import redact_data, redact_headers, redact_text
 
 from .curl import to_curl, token_vars
@@ -114,4 +114,39 @@ def write_reports(result: Any, out_dir: Path, formats: tuple[str, ...] = ("json"
         from .sarif import to_sarif
 
         written.append(write_json(to_sarif(result.findings), out_dir / "report.sarif"))
+    return written
+
+
+def findings_from_report(data: dict[str, Any]) -> list[Finding]:
+    """Reconstruye hallazgos desde un report.json.
+
+    Las respuestas solo se guardan como vista previa, así que los pasos
+    vuelven sin respuesta; basta para SARIF y para el resumen.
+    """
+    fields = Finding.model_fields
+    out = []
+    for raw in data["findings"]:
+        steps = [
+            Exchange(
+                actor=s["actor"],
+                request=HttpRequest(**s["request"]),
+                note=s.get("note"),
+            )
+            for s in raw.get("steps", [])
+        ]
+        out.append(
+            Finding(**{k: v for k, v in raw.items() if k in fields and k != "steps"}, steps=steps)
+        )
+    return out
+
+
+def render_reports(data: dict[str, Any], out_dir: Path, formats: tuple[str, ...]) -> list:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    written = []
+    if "html" in formats:
+        written.append(write_html(data, out_dir / "report.html"))
+    if "sarif" in formats:
+        from .sarif import to_sarif
+
+        written.append(write_json(to_sarif(findings_from_report(data)), out_dir / "report.sarif"))
     return written
