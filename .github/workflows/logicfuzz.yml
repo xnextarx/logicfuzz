@@ -45,9 +45,10 @@ jobs:
           done
 
       - name: Ejecutar logicfuzz
-        # Sale con 1 si hay hallazgos; no queremos que falle el job por eso,
-        # el gate es el SARIF subido a code scanning.
-        run: uv run logicfuzz run -c examples/vampi/config.yaml -o reports --format sarif || true
+        # --fail-on none: el gate es el SARIF subido a code scanning, no el
+        # código de salida; pero un error real (config, host no permitido)
+        # sí rompe el job, a diferencia de un `|| true`.
+        run: uv run logicfuzz run -c examples/vampi/config.yaml -o reports --format sarif --fail-on none
 
       - name: Subir SARIF
         uses: github/codeql-action/upload-sarif@v3

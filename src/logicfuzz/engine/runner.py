@@ -147,6 +147,24 @@ def dedupe_findings(findings: list[Finding]) -> list[Finding]:
     return sorted(best.values(), key=lambda f: (order[f.severity], f.endpoint, f.kind))
 
 
+_SEVERITY_ORDER = {"low": 0, "medium": 1, "high": 2, "critical": 3}
+FAIL_LEVELS = ("any", "low", "medium", "high", "critical", "none")
+
+
+def meets_gate(findings: list[Finding], fail_on: str) -> bool:
+    """¿Debe fallar la ejecución? ``fail_on`` es el nivel mínimo que cuenta.
+
+    ``any`` falla con cualquier hallazgo, ``none`` nunca falla, y una severidad
+    falla si hay algún hallazgo de ese nivel o superior.
+    """
+    if fail_on == "none":
+        return False
+    if fail_on == "any":
+        return bool(findings)
+    threshold = _SEVERITY_ORDER[fail_on]
+    return any(_SEVERITY_ORDER[f.severity] >= threshold for f in findings)
+
+
 async def build_context(cfg: RunConfig, client: httpx.AsyncClient, base_url: str) -> Context:
     ops = load_operations(cfg.openapi) if cfg.openapi else []
     invariants = load_invariants(cfg.invariants) if cfg.invariants else InvariantSet()

@@ -402,6 +402,27 @@ def test_flow_requests_must_match_steps():
         )
 
 
+# --- gate por severidad (--fail-on) -------------------------------------------
+
+
+def _finding(sev):
+    from logicfuzz.model import Finding
+
+    return Finding(kind="BOLA", title="x", severity=sev, endpoint="GET /x")
+
+
+def test_meets_gate_levels():
+    from logicfuzz.engine.runner import meets_gate
+
+    findings = [_finding("low"), _finding("high")]
+    assert meets_gate(findings, "any") is True
+    assert meets_gate(findings, "none") is False
+    assert meets_gate(findings, "high") is True
+    assert meets_gate(findings, "critical") is False
+    assert meets_gate([_finding("low")], "medium") is False
+    assert meets_gate([], "any") is False
+
+
 # --- fixtures con captura y petición declarada --------------------------------
 
 

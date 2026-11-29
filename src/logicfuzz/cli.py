@@ -50,8 +50,13 @@ def run(
     ),
     max_rate: float | None = typer.Option(None, "--max-rate", help="Tope global de req/s"),
     formats: str = typer.Option("json,html", "--format", help="json,html,sarif"),
+    fail_on: str = typer.Option(
+        "any", "--fail-on", help="Nivel que hace fallar: any|low|medium|high|critical|none"
+    ),
 ) -> None:
     """Ejecuta las comprobaciones configuradas contra un objetivo de la lista blanca."""
+    if fail_on not in runner.FAIL_LEVELS:
+        raise typer.BadParameter(f"--fail-on debe ser uno de {', '.join(runner.FAIL_LEVELS)}")
     cfg = load_config(config)
     try:
         result = asyncio.run(
@@ -73,7 +78,7 @@ def run(
     )
     for path in written:
         typer.echo(f"  {path}")
-    if result.findings:
+    if runner.meets_gate(result.findings, fail_on):
         raise typer.Exit(1)
 
 

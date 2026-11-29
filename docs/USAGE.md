@@ -38,6 +38,10 @@ Flags útiles:
   objetivo).
 - `--i-have-authorization`: necesario si el objetivo parece producción.
 - `--format json,html,sarif`: formatos del informe.
+- `--fail-on`: nivel que hace salir con código 1, para usar como gate en CI.
+  `any` (por defecto) falla con cualquier hallazgo; `high` solo con `high` o
+  `critical`; `none` nunca falla (deja el gate al SARIF). Niveles: `any`,
+  `low`, `medium`, `high`, `critical`, `none`.
 
 `uv run logicfuzz targets` muestra la lista blanca y marca lo que parece
 producción.
