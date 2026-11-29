@@ -4,7 +4,7 @@
 target: crapi
 openapi: openapi.json
 invariants: ../../invariants/crapi.yaml
-checks: [access, values, race]
+checks: [access, values, race, flows]
 race_concurrency: 30
 
 users:

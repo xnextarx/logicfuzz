@@ -66,3 +66,35 @@ invariants:
     success_marker: "successfully applied"
     check: "GET /identity/api/v2/user/dashboard"
     check_field: available_credit
+
+  - id: order-status-machine
+    rule: state_transition
+    endpoints: ["PUT /workshop/api/shop/orders/{order_id}"]
+    severity: high
+    description: >
+      El estado de un pedido solo debe avanzar delivered -> return pending ->
+      returned. crAPI valida el valor de 'status' (rechaza uno inventado con
+      400) pero no la transición: el PUT acepta saltarse 'return pending' o
+      des-devolver un pedido ya 'returned'. Cada intento crea un pedido nuevo
+      (nace 'delivered') y prueba una transición ilegal sobre él.
+    initial: delivered
+    setup:
+      - method: POST
+        path: /workshop/api/shop/orders
+        json: {product_id: 1, quantity: 1}
+        capture: {order: id}
+    transitions:
+      - name: request_return
+        from: [delivered]
+        to: "return pending"
+        request:
+          method: PUT
+          path: "/workshop/api/shop/orders/{{order}}"
+          json: {status: "return pending", quantity: 1}
+      - name: mark_returned
+        from: ["return pending"]
+        to: returned
+        request:
+          method: PUT
+          path: "/workshop/api/shop/orders/{{order}}"
+          json: {status: returned, quantity: 1}

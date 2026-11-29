@@ -34,6 +34,9 @@ EXPECTED = {
         # El OpenAPI exige auth y responde sin ella (contenido poco sensible).
         ("UNAUTHENTICATED_ACCESS", "GET /workshop/api/shop/return_qr_code"),
         ("VALUE_MANIPULATION", "POST /workshop/api/shop/orders"),
+        # El estado del pedido no se valida como máquina: se puede saltar
+        # 'return pending' o des-devolver un pedido ya 'returned'.
+        ("FLOW_BYPASS", "PUT /workshop/api/shop/orders/{order_id}"),
     },
     "juice-shop": {
         ("BOLA", "GET /rest/basket/{id}"),
