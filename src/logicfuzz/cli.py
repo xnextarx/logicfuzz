@@ -60,7 +60,7 @@ def run(
         False, "--i-have-authorization", help="Necesario si el objetivo parece producción"
     ),
     max_rate: float | None = typer.Option(None, "--max-rate", help="Tope global de req/s"),
-    formats: str = typer.Option("json,html", "--format", help="json,html,sarif"),
+    formats: str = typer.Option("json,html", "--format", help="json,html,sarif,junit"),
     fail_on: str = typer.Option(
         "any", "--fail-on", help="Nivel que hace fallar: any|low|medium|high|critical|none"
     ),
@@ -123,7 +123,7 @@ def run(
 @app.command()
 def render(
     report: Path = typer.Argument(..., exists=True, dir_okay=False),
-    formats: str = typer.Option("html,sarif", "--format", help="html,sarif"),
+    formats: str = typer.Option("html,sarif", "--format", help="html,sarif,junit"),
     out: Path = typer.Option(Path("reports/render"), "--out", "-o"),
 ) -> None:
     """Regenera informes desde un report.json guardado, sin tocar el objetivo."""

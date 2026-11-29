@@ -114,7 +114,16 @@ def write_reports(result: Any, out_dir: Path, formats: tuple[str, ...] = ("json"
         from .sarif import to_sarif
 
         written.append(write_json(to_sarif(result.findings), out_dir / "report.sarif"))
+    if "junit" in formats:
+        from .junit import to_junit
+
+        written.append(_write_text(to_junit(result.findings), out_dir / "report.junit.xml"))
     return written
+
+
+def _write_text(text: str, path: Path) -> Path:
+    path.write_text(text)
+    return path
 
 
 def findings_from_report(data: dict[str, Any]) -> list[Finding]:
@@ -149,4 +158,10 @@ def render_reports(data: dict[str, Any], out_dir: Path, formats: tuple[str, ...]
         from .sarif import to_sarif
 
         written.append(write_json(to_sarif(findings_from_report(data)), out_dir / "report.sarif"))
+    if "junit" in formats:
+        from .junit import to_junit
+
+        written.append(
+            _write_text(to_junit(findings_from_report(data)), out_dir / "report.junit.xml")
+        )
     return written

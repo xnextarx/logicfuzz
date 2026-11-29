@@ -98,9 +98,11 @@ Detalle, reproducción y matices en [`HANDOFF.md`](HANDOFF.md).
 
 ## SARIF e integración continua
 
-`--format sarif` genera un `report.sarif` para GitHub code scanning. Hay un
-workflow de ejemplo en `.github/workflows/logicfuzz.yml` que levanta VAmPI, lo
-prueba y sube el resultado.
+`--format sarif` genera un `report.sarif` para GitHub code scanning, y
+`--format junit` un `report.junit.xml` para pipelines que leen informes de
+pruebas (GitLab CI, Jenkins, CircleCI, Azure). Hay un workflow de ejemplo en
+`.github/workflows/logicfuzz.yml` que levanta VAmPI, lo prueba y sube el
+resultado.
 
 ## IA opcional (local)
 

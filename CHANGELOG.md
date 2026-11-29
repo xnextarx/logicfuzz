@@ -7,6 +7,9 @@ publicación en PyPI.
 ## [Sin publicar]
 
 ### Añadido
+- Salida JUnit XML (`--format junit` → `report.junit.xml`): cada hallazgo es un
+  `testcase` fallido, para pipelines que leen informes de pruebas (GitLab CI,
+  Jenkins, CircleCI, Azure). Sin cabeceras, cuerpos ni curl.
 - Invariante validada en Juice Shop: `basket-item-owner-only` (BOLA en
   `GET /api/BasketItems/{id}`: un usuario lee la línea de cesta de otro),
   reproducida y sin falsos positivos.
