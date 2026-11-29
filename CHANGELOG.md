@@ -7,6 +7,8 @@ publicación en PyPI.
 ## [Sin publicar]
 
 ### Añadido
+- `--baseline` / `--write-baseline` en la CLI: línea base de hallazgos conocidos;
+  solo los nuevos cuentan para el código de salida (detección de regresiones en CI).
 - `--fail-on` en la CLI: código de salida distinto de cero según severidad (gate en CI).
 - Fixtures con captura de variables y petición declarada para `field_range`.
 - Flujos declarados (`flow_order`) con pasos que encadenan variables capturadas.

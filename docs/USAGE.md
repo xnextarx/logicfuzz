@@ -42,6 +42,20 @@ Flags útiles:
   `any` (por defecto) falla con cualquier hallazgo; `high` solo con `high` o
   `critical`; `none` nunca falla (deja el gate al SARIF). Niveles: `any`,
   `low`, `medium`, `high`, `critical`, `none`.
+- `--baseline FICHERO`: línea base de hallazgos conocidos. Solo los hallazgos
+  **nuevos** (respecto a la línea base) cuentan para el gate, así el pipeline
+  falla ante una regresión y no ante deuda ya conocida. El informe sigue
+  incluyendo todos.
+- `--write-baseline`: escribe los hallazgos de esta ejecución en `--baseline`
+  y sale sin fallar. Úsalo una vez para fijar la línea base; luego ejecuta con
+  `--baseline` a secas en cada build.
+
+  ```bash
+  # fijar la línea base una vez
+  logicfuzz run -c examples/vampi/config.yaml --baseline baseline.json --write-baseline
+  # en CI: falla solo si aparece algo nuevo
+  logicfuzz run -c examples/vampi/config.yaml --baseline baseline.json --fail-on any
+  ```
 
 `uv run logicfuzz targets` muestra la lista blanca y marca lo que parece
 producción.

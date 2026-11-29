@@ -9,6 +9,7 @@ import yaml
 from pydantic import ValidationError
 
 from .ai import ollama
+from .baseline import load_baseline, partition_new, save_baseline
 from .config import load_config
 from .engine import runner
 from .ingest.openapi import load_spec
@@ -61,10 +62,18 @@ def run(
     fail_on: str = typer.Option(
         "any", "--fail-on", help="Nivel que hace fallar: any|low|medium|high|critical|none"
     ),
+    baseline: Path = typer.Option(
+        None, "--baseline", help="Hallazgos conocidos; solo los nuevos cuentan para el gate"
+    ),
+    write_baseline: bool = typer.Option(
+        False, "--write-baseline", help="Escribe los hallazgos actuales a --baseline y sale"
+    ),
 ) -> None:
     """Ejecuta las comprobaciones configuradas contra un objetivo de la lista blanca."""
     if fail_on not in runner.FAIL_LEVELS:
         raise typer.BadParameter(f"--fail-on debe ser uno de {', '.join(runner.FAIL_LEVELS)}")
+    if write_baseline and baseline is None:
+        raise typer.BadParameter("--write-baseline necesita --baseline")
     try:
         cfg = load_config(config)
     except (yaml.YAMLError, ValidationError, ValueError, KeyError, OSError) as exc:
@@ -90,7 +99,18 @@ def run(
     )
     for path in written:
         typer.echo(f"  {path}")
-    if runner.meets_gate(result.findings, fail_on):
+
+    if write_baseline:
+        n = save_baseline(baseline, result.findings)
+        typer.echo(f"  línea base escrita en {baseline} ({n} hallazgos)")
+        return
+
+    gated = result.findings
+    if baseline is not None:
+        known = load_baseline(baseline) if baseline.exists() else set()
+        gated, seen = partition_new(result.findings, known)
+        typer.echo(f"{len(gated)} nuevos · {len(seen)} ya en la línea base")
+    if runner.meets_gate(gated, fail_on):
         raise typer.Exit(1)
 
 
