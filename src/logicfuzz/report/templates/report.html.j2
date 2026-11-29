@@ -66,6 +66,7 @@
     {% if f.affected|length > 1 %}afectan {{ f.affected | join(", ") }}{% else %}actor {{ f.attacker or "—" }}{% endif %}
     · confianza {{ f.confidence }} · reproducido {{ f.reproduced }}×
   </p>
+  <p class="muted">Por qué confianza {{ f.confidence }}: {{ factors(f) | join(" · ") }}</p>
   {% if f.token_vars %}
   <p class="muted">Antes de reproducir: {% for v in f.token_vars %}<code>export {{ v }}=…</code> {% endfor %}</p>
   {% endif %}

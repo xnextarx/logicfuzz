@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -93,12 +94,30 @@ def write_json(data: dict[str, Any], path: Path) -> Path:
     return path
 
 
+def confidence_factors(f: dict[str, Any]) -> list[str]:
+    """Explica de dónde sale la confianza a partir de lo que ya guarda el hallazgo."""
+    out = []
+    runs = f.get("reproduced") or 0
+    out.append(f"{runs} reproducciones confirmadas" if runs else "sin verificación por repetición")
+    sim = re.search(r"(\d+)% de los datos", f.get("evidence") or "")
+    if sim:
+        out.append(f"similitud de la respuesta con la del propietario: {sim.group(1)}%")
+    affected = f.get("affected") or []
+    if len(affected) > 1:
+        out.append(f"{len(affected)} actores lo consiguen")
+    steps = f.get("steps") or []
+    statuses = [s["response"]["status"] for s in steps if s.get("response")]
+    if statuses:
+        out.append("HTTP " + ", ".join(str(c) for c in statuses))
+    return out
+
+
 def write_html(data: dict[str, Any], path: Path) -> Path:
     env = Environment(
         loader=PackageLoader("logicfuzz.report", "templates"),
         autoescape=select_autoescape(["html", "j2"]),
     )
-    path.write_text(env.get_template("report.html.j2").render(r=data))
+    path.write_text(env.get_template("report.html.j2").render(r=data, factors=confidence_factors))
     return path
 
 

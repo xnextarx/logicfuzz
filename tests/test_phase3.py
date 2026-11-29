@@ -165,3 +165,33 @@ def test_html_resumen_por_severidad_e_indice(tmp_path):
     html = write_html(data, tmp_path / "r.html").read_text()
     assert 'href="#h2"' in html and 'id="h2"' in html
     assert html.index('class="sev high"') < html.index('class="sev low"')
+
+
+def test_html_explica_la_confianza_sin_filtrar_secretos(tmp_path):
+    from logicfuzz.report import confidence_factors, finding_dict, summarize, write_html
+
+    ev = "bob obtiene HTTP 200 con el 93% de los datos de alice. Bearer abc.def.ghi"
+    f = finding(evidence=ev)
+    f.reproduced = 3
+    f.affected = ["bob", "carol"]
+    d = finding_dict(f)
+    factores = confidence_factors(d)
+    assert "3 reproducciones confirmadas" in factores
+    assert any("93%" in x for x in factores)
+    assert "2 actores lo consiguen" in factores
+    data = {
+        "target": "t",
+        "base_url": "http://x",
+        "started": "",
+        "duration_s": 0,
+        "requests_sent": 0,
+        "actions": 0,
+        "checks": [],
+        "read_only": False,
+        "version": "0",
+        "summary": summarize([f]),
+        "findings": [d],
+    }
+    html = write_html(data, tmp_path / "r.html").read_text()
+    assert "Por qué confianza" in html and "3 reproducciones confirmadas" in html
+    assert "abc.def.ghi" not in html

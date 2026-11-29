@@ -7,6 +7,8 @@ publicación en PyPI.
 ## [Sin publicar]
 
 ### Añadido
+- El informe HTML explica la confianza de cada hallazgo (reproducciones,
+  similitud, actores afectados, códigos HTTP). Solo presentación.
 - `logicfuzz replay <report.json> [--id HUELLA]`: reejecuta los pasos de un
   hallazgo contra el lab vivo y dice si sigue reproduciéndose (sale con 1 si
   alguno sí). Pasa por la lista blanca, `--read-only` y el rate limit. Los
