@@ -317,6 +317,91 @@ async def test_flow_skipped_without_reset():
     assert found == []
 
 
+# --- flujos declarados con encadenamiento de variables ------------------------
+
+
+class OrderShop:
+    """Cada pedido tiene su id. ship usa el id capturado al crear el pedido.
+
+    Con ``require_pay=False`` se puede enviar sin pagar; cada intento crea su
+    propio pedido, así que no hace falta reset.
+    """
+
+    def __init__(self, require_pay=True):
+        self.require_pay = require_pay
+        self.orders = {}
+        self.next_id = 1
+
+    def __call__(self, request):
+        parts = request.url.path.strip("/").split("/")
+        if request.url.path == "/orders":
+            oid = self.next_id
+            self.next_id += 1
+            self.orders[oid] = {"paid": False}
+            return httpx.Response(201, json={"id": oid})
+        if len(parts) == 3 and parts[0] == "orders":
+            order = self.orders.get(int(parts[1])) if parts[1].isdigit() else None
+            if order is None:
+                return httpx.Response(404)
+            if parts[2] == "pay":
+                order["paid"] = True
+                return httpx.Response(200, json={"ok": True})
+            if parts[2] == "ship":
+                if self.require_pay and not order["paid"]:
+                    return httpx.Response(402, json={"error": "sin pagar"})
+                return httpx.Response(200, json={"shipped": True})
+        return httpx.Response(404)
+
+
+DECLARED_FLOW_INV = Invariant(
+    id="order-pay-ship",
+    rule="flow_order",
+    endpoints=["POST /orders/{id}/ship"],
+    steps=["POST /orders", "POST /orders/{id}/pay", "POST /orders/{id}/ship"],
+    requests=[
+        {"method": "POST", "path": "/orders", "json": {}, "capture": {"oid": "id"}},
+        {"method": "POST", "path": "/orders/{{oid}}/pay"},
+        {"method": "POST", "path": "/orders/{{oid}}/ship"},
+    ],
+)
+
+
+def _declared_specs():
+    from logicfuzz.ingest.users import RequestSpec
+
+    return [RequestSpec.model_validate(r) for r in DECLARED_FLOW_INV.requests]
+
+
+async def test_declared_flow_bypass_detected():
+    async with client(OrderShop(require_pay=False)) as c:
+        found = await flows.check_flow_declared(
+            c, "http://localhost:8888", DECLARED_FLOW_INV, _declared_specs(), bearer("a")
+        )
+    assert len(found) == 1
+    assert found[0].kind == "FLOW_BYPASS" and "pay" in found[0].evidence
+
+
+async def test_declared_flow_no_fp_when_order_enforced():
+    async with client(OrderShop(require_pay=True)) as c:
+        found = await flows.check_flow_declared(
+            c, "http://localhost:8888", DECLARED_FLOW_INV, _declared_specs(), bearer("a")
+        )
+    assert found == []
+
+
+def test_flow_requests_must_match_steps():
+    import pytest
+
+    with pytest.raises(ValueError, match="un paso por cada"):
+        Invariant(
+            id="bad-flow",
+            rule="flow_order",
+            endpoints=["POST /ship"],
+            steps=["POST /cart", "POST /ship"],
+            requests=[{"method": "POST", "path": "/cart"}],
+        )
+
+
 # --- fixtures con captura y petición declarada --------------------------------
 
 

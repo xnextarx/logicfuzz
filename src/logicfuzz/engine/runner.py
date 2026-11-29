@@ -281,6 +281,15 @@ async def run_phase2(ctx: Context) -> list[Finding]:
             await _reset(client, cfg, base)
 
         for inv in ctx.invariants.by_rule("flow_order"):
+            if inv.requests is not None:
+                declared = flow_specs(ctx, inv)
+                if declared is None:
+                    continue
+                owner, specs = declared
+                findings += await flows.check_flow_declared(
+                    client, base, inv, specs, ctx.sessions[owner], reset
+                )
+                continue
             steps = _har_steps(ctx, inv)
             if not steps:
                 log.info("%s: faltan pasos en el HAR para el flujo", inv.id)
@@ -290,6 +299,21 @@ async def run_phase2(ctx: Context) -> list[Finding]:
                 client, inv, steps, actor or anonymous_session(), reset
             )
     return findings
+
+
+def flow_specs(ctx: Context, inv) -> tuple[str, list[RequestSpec]] | None:
+    """Pasos declarados de un flow_order, con las variables de fixtures resueltas.
+
+    Las variables del propio flujo (capturadas entre pasos) se dejan sin
+    resolver; las rellena ``check_flow_declared`` en cada reproducción.
+    """
+    actor = inv.actor or next(iter(ctx.variables), None)
+    if actor is None or actor not in ctx.sessions:
+        log.info("%s: sin actor para el flujo declarado", inv.id)
+        return None
+    captured = ctx.variables.get(actor, {})
+    specs = [RequestSpec.model_validate(fill_vars(r, captured)) for r in inv.requests]
+    return actor, specs
 
 
 def _op_for(ctx: Context, endpoint: str):

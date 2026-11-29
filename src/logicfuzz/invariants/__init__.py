@@ -63,6 +63,9 @@ class Invariant(BaseModel):
     # fixtures de ``actor`` (ver ingest.users.RequestSpec.capture)
     request: dict | None = None
     actor: str | None = None
+    # flow_order sin HAR: un paso por petición (RequestSpec), encadenando
+    # {{variables}} capturadas de pasos anteriores. Mismo orden que 'steps'.
+    requests: list[dict] | None = None
     # Para mass assignment en endpoints de alta: tras crear, inicia sesión como
     # la entidad nueva y comprueba que el campo inyectado tomó efecto.
     verify_login: VerifyLogin | None = None
@@ -83,6 +86,8 @@ class Invariant(BaseModel):
             raise ValueError(f"{self.id}: field_range necesita 'min' o 'max'")
         if self.rule == "flow_order" and len(self.steps) < 2:
             raise ValueError(f"{self.id}: flow_order necesita al menos dos pasos")
+        if self.requests is not None and len(self.requests) != len(self.steps):
+            raise ValueError(f"{self.id}: 'requests' debe tener un paso por cada 'steps'")
         for ep in self.endpoints + self.steps:
             _split(ep)
         return self

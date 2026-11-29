@@ -106,7 +106,7 @@ Reglas disponibles:
 | `readonly_fields` | El cliente no puede fijar estos campos (mass assignment) | `fields`, `probe`, `verify_login` |
 | `field_range` | Un campo debe estar en `[min, max]` | `field`, `min`, `max`, `check`, `check_field` |
 | `single_use` | La acción no debe aplicarse dos veces (carrera) | `probe`, `success_marker`, `check`, `check_field` |
-| `flow_order` | Los pasos deben ir en orden, sin saltos | `steps` (≥2) |
+| `flow_order` | Los pasos deben ir en orden, sin saltos | `steps` (≥2), `requests` (opcional) |
 
 `endpoints` admite comodines (`GET /admin/*`) y `*` para cualquier método.
 
@@ -124,8 +124,28 @@ race_concurrency: 25
 - `values`: envía valores fuera de rango y comprueba si el servidor los acepta.
 - `race`: ráfaga concurrente sobre acciones de un solo uso. **Modifica
   estado**; sube `rate_limit` del objetivo para que la ventana sea estrecha.
-- `flows`: con el HAR, prueba a saltar y reordenar pasos. Necesita un `setup`
-  que resetee el estado entre intentos.
+- `flows`: prueba a saltar y reordenar pasos. Dos formas de dar los pasos:
+  - **Grabados**: se toman del HAR por cada endpoint de `steps`. Como el estado
+    no se regenera, necesita un `setup` que lo resetee entre intentos.
+  - **Declarados** (`requests`): un paso por petición, encadenando
+    `{{variables}}` capturadas de la respuesta de un paso anterior (igual que
+    los fixtures). Cada intento crea su propio recurso, así que no necesita
+    reset. Útil cuando el flujo depende de un id nuevo en cada ejecución:
+
+    ```yaml
+    - id: order-pay-ship
+      rule: flow_order
+      endpoints: ["POST /orders/{id}/ship"]
+      steps: ["POST /orders", "POST /orders/{id}/pay", "POST /orders/{id}/ship"]
+      requests:
+        - { method: POST, path: /orders, json: {}, capture: { oid: id } }
+        - { method: POST, path: "/orders/{{oid}}/pay" }
+        - { method: POST, path: "/orders/{{oid}}/ship" }
+    ```
+
+    Si un paso referencia una variable que no se capturó (porque su paso se
+    saltó o se movió detrás), la petición no se construye y ese intento se
+    descarta: eso es el orden que el servidor sí exige, no un fallo.
 
 ## Tráfico grabado (HAR)
 
