@@ -32,3 +32,14 @@ def partition_new(findings: list[Finding], known: set[str]) -> tuple[list[Findin
     new = [f for f in findings if f.fingerprint not in known]
     seen = [f for f in findings if f.fingerprint in known]
     return new, seen
+
+
+def summary_lines(findings: list[Finding], known: set[str] | None) -> list[str]:
+    """Una línea por hallazgo; con línea base, marca si es NUEVO o conocido."""
+    lines = []
+    for f in findings:
+        mark = ""
+        if known is not None:
+            mark = "NUEVO " if f.fingerprint not in known else "conocido "
+        lines.append(f"  [{f.severity}] {mark}{f.kind} {f.endpoint}")
+    return lines

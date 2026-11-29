@@ -1,4 +1,4 @@
-from logicfuzz.baseline import load_baseline, partition_new, save_baseline
+from logicfuzz.baseline import load_baseline, partition_new, save_baseline, summary_lines
 from logicfuzz.engine.runner import meets_gate
 from logicfuzz.model import Finding
 
@@ -36,3 +36,12 @@ def test_baseline_suppresses_known_from_gate(tmp_path):
     new, _ = partition_new(regression, load_baseline(path))
     assert len(new) == 1
     assert meets_gate(new, "any") is True
+
+
+def test_summary_lines_marks_new_only_with_baseline():
+    a, b = _f("BOLA", "GET /a"), _f("BFLA", "GET /b")
+    plain = summary_lines([a], None)
+    assert "NUEVO" not in plain[0] and "conocido" not in plain[0]
+    marked = summary_lines([a, b], {a.fingerprint})
+    assert "conocido" in marked[0]
+    assert "NUEVO" in marked[1]

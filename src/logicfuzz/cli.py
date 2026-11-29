@@ -10,7 +10,7 @@ import yaml
 from pydantic import ValidationError
 
 from .ai import ollama
-from .baseline import load_baseline, partition_new, save_baseline
+from .baseline import load_baseline, partition_new, save_baseline, summary_lines
 from .config import load_config
 from .engine import runner
 from .ingest.openapi import load_spec
@@ -107,8 +107,12 @@ def run(
         return
 
     gated = result.findings
+    known = None
     if baseline is not None:
         known = load_baseline(baseline) if baseline.exists() else set()
+    for line in summary_lines(result.findings, known):
+        typer.echo(line)
+    if known is not None:
         gated, seen = partition_new(result.findings, known)
         typer.echo(f"{len(gated)} nuevos · {len(seen)} ya en la línea base")
     if runner.meets_gate(gated, fail_on):
