@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from logicfuzz.engine.split import split_endpoint
 from logicfuzz.model import Severity
@@ -134,5 +134,34 @@ def _split(endpoint: str) -> tuple[str, str]:
     return method, path
 
 
+class InvariantError(ValueError):
+    """Fichero de invariantes ilegible o con una regla mal definida."""
+
+
+def _problem(exc: ValidationError) -> str:
+    parts = []
+    for e in exc.errors():
+        loc = ".".join(str(x) for x in e["loc"])
+        msg = e["msg"].removeprefix("Value error, ")
+        parts.append(f"{loc}: {msg}" if loc else msg)
+    return "; ".join(parts)
+
+
 def load_invariants(path: str | Path) -> InvariantSet:
-    return InvariantSet.model_validate(yaml.safe_load(Path(path).read_text()) or {})
+    try:
+        raw = yaml.safe_load(Path(path).read_text()) or {}
+    except yaml.YAMLError as exc:
+        raise InvariantError(f"{path}: YAML inválido: {exc}") from exc
+    items = raw.get("invariants") if isinstance(raw, dict) else None
+    if not isinstance(items, list):
+        raise InvariantError(f"{path}: se esperaba una lista bajo 'invariants'")
+    for n, item in enumerate(items, 1):
+        name = item.get("id", f"#{n}") if isinstance(item, dict) else f"#{n}"
+        try:
+            Invariant.model_validate(item)
+        except ValidationError as exc:
+            raise InvariantError(f"{path}: invariante {name}: {_problem(exc)}") from exc
+    try:
+        return InvariantSet.model_validate(raw)
+    except ValidationError as exc:
+        raise InvariantError(f"{path}: {_problem(exc)}") from exc

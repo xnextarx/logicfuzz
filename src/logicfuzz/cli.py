@@ -14,6 +14,7 @@ from .baseline import load_baseline, partition_new, save_baseline, summary_lines
 from .config import load_config
 from .engine import runner
 from .ingest.openapi import load_spec
+from .invariants import InvariantError
 from .report import render_reports, write_reports
 from .safety import SafetyError, load_targets
 from .safety.guard import production_reasons
@@ -90,7 +91,7 @@ def run(
                 max_rate=max_rate,
             )
         )
-    except (SafetyError, KeyError) as exc:
+    except (SafetyError, InvariantError, KeyError) as exc:
         log.error("%s", exc)
         raise typer.Exit(2) from exc
     written = write_reports(result, out, tuple(formats.split(",")))

@@ -49,3 +49,46 @@ def test_for_endpoint_filters_by_rule():
 @pytest.mark.parametrize("path", ["invariants/vampi.yaml", "invariants/crapi.yaml"])
 def test_repo_invariants_load(path):
     assert load_invariants(path).invariants
+
+
+@pytest.mark.parametrize(
+    ("yaml_text", "esperado"),
+    [
+        ("invariants:\n  - {id: r1, rule: nope, endpoints: ['GET /a']}\n", "r1"),
+        (
+            "invariants:\n  - id: f1\n    rule: flow_order\n    endpoints: ['GET /a']\n"
+            "    steps: ['GET /a']\n",
+            "f1: flow_order necesita al menos dos pasos",
+        ),
+        (
+            "invariants:\n  - {id: fr1, rule: field_range, endpoints: ['POST /a']}\n",
+            "fr1: la regla field_range necesita 'field'",
+        ),
+        ("invariants: [\n", "YAML inválido"),
+        ("invariants: 3\n", "lista bajo 'invariants'"),
+    ],
+)
+def test_load_invariants_mensajes_claros(tmp_path, yaml_text, esperado):
+    from logicfuzz.invariants import InvariantError
+
+    p = tmp_path / "inv.yaml"
+    p.write_text(yaml_text)
+    with pytest.raises(InvariantError, match=esperado.replace("'", "'")):
+        load_invariants(p)
+
+
+def test_cli_invariantes_invalidas_salen_con_2(tmp_path, caplog):
+    from typer.testing import CliRunner
+
+    from logicfuzz.cli import app
+
+    inv = tmp_path / "inv.yaml"
+    inv.write_text("invariants:\n  - {id: r1, rule: nope, endpoints: ['GET /a']}\n")
+    cfg = tmp_path / "c.yaml"
+    cfg.write_text(
+        "target: vampi\ninvariants: inv.yaml\nusers:\n  - {name: a, role: user, token: t}\n"
+    )
+    res = CliRunner().invoke(app, ["run", "-c", str(cfg), "--targets", "targets.yaml"])
+    assert res.exit_code == 2
+    assert "Traceback" not in res.output
+    assert "r1" in caplog.text
