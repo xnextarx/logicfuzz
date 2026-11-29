@@ -7,6 +7,8 @@ publicación en PyPI.
 ## [Sin publicar]
 
 ### Añadido
+- Resumen de consola con marca NUEVO/conocido por hallazgo al usar `--baseline`.
+- Errores claros al cargar invariantes inválidas (nombran el id; salida con código 2).
 - Subcomando `logicfuzz render report.json`: regenera HTML y SARIF desde un informe guardado, sin tocar el objetivo.
 - `--baseline` / `--write-baseline` en la CLI: línea base de hallazgos conocidos;
   solo los nuevos cuentan para el código de salida (detección de regresiones en CI).
