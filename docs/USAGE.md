@@ -210,3 +210,13 @@ es parte del flujo, no un trámite.
 `--format sarif` genera `report.sarif`, que GitHub code scanning y otras
 herramientas entienden. Hay un workflow de ejemplo en
 `.github/workflows/logicfuzz.yml` que levanta VAmPI, lo prueba y sube el SARIF.
+
+El workflow usa la línea base commiteada `ci/baseline-vampi.json` con
+`--baseline ci/baseline-vampi.json --fail-on any`: el job falla solo ante
+hallazgos nuevos (regresiones) y el SARIF se sube igualmente (`if: always()`).
+Para aceptar un cambio, regenera la línea base:
+
+```bash
+uv run logicfuzz run -c examples/vampi/config.yaml \
+  --baseline ci/baseline-vampi.json --write-baseline
+```

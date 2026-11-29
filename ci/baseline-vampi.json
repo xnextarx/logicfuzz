@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "fingerprints": [
+    "BFLA|GET /users/v1/_debug|debug-endpoint-admin-only",
+    "BOLA|GET /books/v1/{book_title}|book-secret-owner-only",
+    "BOLA|PUT /users/v1/{username}/email|email-change-owner-only",
+    "BOLA|PUT /users/v1/{username}/password|password-change-owner-only",
+    "MASS_ASSIGNMENT|POST /users/v1/register|register-not-admin",
+    "UNAUTHENTICATED_ACCESS|GET /users/v1/_debug|debug-endpoint-admin-only"
+  ]
+}
