@@ -1,0 +1,36 @@
+# Changelog
+
+Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
+Las versiones 0.1.0–0.3.0 se etiquetaron por fase de desarrollo; aún no hay
+publicación en PyPI.
+
+## [Sin publicar]
+
+### Añadido
+- `--fail-on` en la CLI: código de salida distinto de cero según severidad (gate en CI).
+- Fixtures con captura de variables y petición declarada para `field_range`.
+- Flujos declarados (`flow_order`) con pasos que encadenan variables capturadas.
+- Query params propios en las acciones del motor.
+- Invariantes validadas en laboratorio, reproducidas y sin falsos positivos:
+  Juice Shop (`basket-quantity-positive`, `checkout-requires-payment`),
+  crAPI (BOLA en `mechanic_report`, `order-quantity-positive`).
+- Resumen por severidad e índice de hallazgos en el informe HTML.
+- Ingesta OpenAPI: `allOf`/`oneOf` aplanados, parámetros a nivel de path.
+- Ingesta HAR: contenido base64 y `postData.params` (Burp/ZAP).
+- LICENSE Apache-2.0 y workflow de CI (lint y tests unitarios).
+
+## [0.3.0]
+
+### Añadido
+- Salida SARIF, sugerencia de invariantes con Ollama (opcional, local) y GitHub Action.
+
+## [0.2.0]
+
+### Añadido
+- Invariantes de valores, mass assignment, carreras y flujos.
+
+## [0.1.0]
+
+### Añadido
+- Núcleo: capa de seguridad (lista blanca, rate limit, `--read-only`, redacción de secretos),
+  ingesta OpenAPI/HAR, invariantes de control de acceso e informes.
