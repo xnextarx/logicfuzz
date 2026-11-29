@@ -190,17 +190,22 @@ Mismos laboratorios, tras `make lab-reset` (estado fresco). Cifras de
 | Objetivo | Hallazgos totales | Nuevos en Fase 2 | Falsos positivos | Peticiones | Tiempo |
 |----------|-------------------|------------------|------------------|------------|--------|
 | VAmPI | 6 | 1 mass assignment (`POST /users/v1/register` con `admin:true`) | 0 | 93 | 4.8 s |
-| crAPI | 7 | 1 carrera (`apply_coupon`: 15-30 de 30 aplican el cupón, crédito ×N) | 0 | 183 | 6.1 s |
+| crAPI | 8 | 1 valor fuera de rango (`POST /workshop/api/shop/orders`, cantidad negativa → crédito ↑) · 1 carrera (`apply_coupon`: 15-30 de 30 aplican el cupón, crédito ×N) | 0 | ~190 | 6.1 s |
 | Juice Shop | 4 | 1 valor fuera de rango (`PUT /api/BasketItems/{id}`, cantidad negativa) · 1 salto de flujo (`POST /rest/basket/{id}/checkout`: pedido sin pago) | 0 | ~35 | ~2 s |
 
 Los cuatro checks (`access`, `mass_assignment`, `values`, `flows`) están
 probados de forma determinista en `tests/test_phase2.py` (detección y ausencia
 de falsos positivos) y, además, forzados contra los laboratorios reales:
 
-- **values**: Juice Shop acepta `quantity` negativa en `PUT /api/BasketItems/{id}`.
-  Un `fixture` captura el id de una línea existente de la cesta (`(ProductId,
-  BasketId)` es único, así que se reutiliza en vez de re-postear) y la prueba lo
-  usa; el valor malo se confirma releyendo la cantidad guardada.
+- **values**: dos labs con el fallo, ambos confirmados releyendo el valor
+  guardado (no solo un 2xx):
+  - **Juice Shop** acepta `quantity` negativa en `PUT /api/BasketItems/{id}`.
+    Un `fixture` captura el id de una línea existente de la cesta (`(ProductId,
+    BasketId)` es único, así que se reutiliza en vez de re-postear).
+  - **crAPI** acepta cantidad negativa en `POST /workshop/api/shop/orders` y
+    además **acredita al usuario** (el crédito sube). Se confirma releyendo
+    `orders.0.quantity` (la lista va de más nuevo a más viejo). Es destructivo
+    (crea pedidos e infla el crédito), pero reproducible en cada ejecución.
 - **flows**: Juice Shop coloca el pedido sin pasar por el pago. La invariante
   `checkout-requires-payment` declara el flujo `registrar pago → checkout` con
   pasos `requests` (sin HAR): al saltarse el paso de pago, `POST

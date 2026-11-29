@@ -39,6 +39,24 @@ invariants:
     severity: critical
     description: La API de administración no debe aceptar usuarios normales.
 
+  - id: order-quantity-positive
+    rule: field_range
+    endpoints: ["POST /workshop/api/shop/orders"]
+    field: quantity
+    min: 1
+    actor: adam
+    request:
+      method: POST
+      path: /workshop/api/shop/orders
+      json: {product_id: 1, quantity: 2}
+    check: "GET /workshop/api/shop/orders/all"
+    check_field: orders.0.quantity        # la lista va de más nuevo a más viejo
+    severity: high
+    description: >
+      La cantidad de un pedido debe ser positiva. crAPI acepta cantidades
+      negativas y además acredita al usuario (el crédito sube); se confirma
+      releyendo la cantidad guardada del último pedido.
+
   - id: coupon-single-use
     rule: single_use
     endpoints: ["POST /workshop/api/shop/apply_coupon"]
