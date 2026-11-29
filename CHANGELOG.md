@@ -7,6 +7,11 @@ publicación en PyPI.
 ## [Sin publicar]
 
 ### Añadido
+- `logicfuzz replay <report.json> [--id HUELLA]`: reejecuta los pasos de un
+  hallazgo contra el lab vivo y dice si sigue reproduciéndose (sale con 1 si
+  alguno sí). Pasa por la lista blanca, `--read-only` y el rate limit. Los
+  tokens salen de `LF_TOKEN_<USUARIO>`; un paso con valores redactados no se
+  reenvía y se marca «no reconstruible».
 - Regla `state_transition`: se declaran `initial`, `setup` y `transitions`
   (`from`/`to`/`request`); prueba cada transición no declarada desde cada
   estado alcanzable (p. ej. pagar dos veces) y reporta `FLOW_BYPASS`.

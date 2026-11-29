@@ -268,3 +268,13 @@ Complementa a `--baseline`, que decide pasa/falla.
 
 `logicfuzz explain report.json [--id KIND|ENDPOINT|INVARIANTE]` describe cada
 hallazgo: regla violada, objeto y atacante, evidencia redactada y pasos.
+
+## Replay de un hallazgo
+
+`logicfuzz replay report.json [--id KIND|ENDPOINT|INVARIANTE] [--read-only]`
+reenvía los pasos guardados y compara los estados HTTP con los registrados:
+`reproduce` (sigue vivo, salida 1), `no reproduce` o `no reconstruible`.
+El informe está redactado, así que los tokens se toman de las variables
+`LF_TOKEN_<USUARIO>` (las mismas que usa el curl del informe). Si un paso
+tiene secretos redactados en el cuerpo o en otra cabecera, no se envía nada.
+Las carreras se reejecutan en secuencia, no en paralelo.

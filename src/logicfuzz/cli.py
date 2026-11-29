@@ -16,7 +16,7 @@ from .engine import runner
 from .ingest.openapi import load_spec
 from .invariants import InvariantError
 from .report import render_reports, write_reports
-from .safety import SafetyError, load_targets
+from .safety import SafetyError, SafetyPolicy, load_targets, make_client
 from .safety.guard import production_reasons
 from .safety.redact import install_log_redaction
 
@@ -201,3 +201,44 @@ def suggest(
     out.write_text(ollama.dump_for_review(found, model))
     typer.echo(f"{len(found)} invariantes sugeridas (sin aplicar) en {out}")
     typer.echo("Revísalas y mueve las correctas a tu fichero de invariantes.")
+
+
+@app.command()
+def replay(
+    report: Path = typer.Argument(..., exists=True, dir_okay=False),
+    targets_file: Path = typer.Option(Path("targets.yaml"), "--targets", exists=True),
+    id: str = typer.Option(None, "--id", help="huella KIND|ENDPOINT|INVARIANTE"),
+    read_only: bool = typer.Option(False, "--read-only", help="No enviar POST/PUT/PATCH/DELETE"),
+    authorized: bool = typer.Option(False, "--i-have-authorization"),
+    max_rate: float | None = typer.Option(None, "--max-rate", help="Tope global de req/s"),
+) -> None:
+    """Reejecuta los pasos de cada hallazgo y dice si sigue reproduciéndose."""
+    from .replay import replay_finding
+    from .report import findings_from_report
+
+    try:
+        data = json.loads(report.read_text())
+        found = findings_from_report(data)
+    except (ValueError, KeyError, TypeError, ValidationError) as exc:
+        log.error("report.json inválido: %s", _short(exc))
+        raise typer.Exit(2) from exc
+    raws = [r for r, f in zip(data["findings"], found, strict=True) if id in (None, f.fingerprint)]
+    policy = SafetyPolicy(
+        load_targets(targets_file), read_only=read_only, authorized=authorized, max_rate=max_rate
+    )
+
+    async def go() -> list:
+        async with make_client(policy) as client:
+            return [await replay_finding(r, client) for r in raws]
+
+    try:
+        outcomes = asyncio.run(go())
+    except SafetyError as exc:
+        log.error("%s", exc)
+        raise typer.Exit(2) from exc
+    for o in outcomes:
+        typer.echo(f"{o.status:<17} {o.endpoint}  {o.detail}")
+    if not outcomes:
+        typer.echo("Sin hallazgos que reejecutar.")
+    if any(o.status == "reproduce" for o in outcomes):
+        raise typer.Exit(1)
