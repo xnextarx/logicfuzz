@@ -25,7 +25,7 @@ antes y `make test-lab`), commit en local, y marca el estado aquí.
 | F4 | LICENSE Apache-2.0 (titular `xnextarx`, 2026) coherente con pyproject; comprobar que no quedan URLs/identificadores inventados en el repo | hecho |
 | F5 | Workflow de CI que corre `make lint` + `make test` (unitarios, sin laboratorios) en push/PR, separado del workflow de SARIF | hecho (`.github/workflows/ci.yml`) |
 | F6 | Validación real de `values` en Juice Shop: soporte para resolver un `object` creando un recurso (POST) y capturando un campo de la respuesta, usarlo en `PUT /api/BasketItems/{id}` y detectar la cantidad negativa. Partir en dos si no cabe en una sesión (1: motor+tests unitarios; 2: invariante+validación en laboratorio) | hecho (F6.1 motor con fixtures `capture`; F6.2 invariante `basket-quantity-positive` validada en Juice Shop, reproducida 2 veces, 0 falsos positivos; se reutiliza una línea existente de la cesta porque `(ProductId, BasketId)` es único) |
-| F7 | Validación real de `flows` contra un flujo multistep reseteable (crAPI return_order o similar). Si tras 3 intentos no hay objetivo limpio, anotarlo como bloqueado aquí y pasar | motor desbloqueado (ver nota); falta objetivo de laboratorio con fallo real |
+| F7 | Validación real de `flows` contra un flujo multistep reseteable (crAPI return_order o similar). Si tras 3 intentos no hay objetivo limpio, anotarlo como bloqueado aquí y pasar | hecho (ver nota): motor con pasos declarados que encadenan variables + invariante `checkout-requires-payment` validada en Juice Shop (pedido sin pago), reproducida 2 veces, 0 falsos positivos |
 | F8 | Robustez de `ingest`: casos borde de OpenAPI (allOf/oneOf, refs anidados, parámetros a nivel de path) y variantes de HAR (Burp/ZAP), con tests | hecho (OpenAPI: allOf/oneOf aplanados, params de path/refs; HAR: contenido base64 y `postData.params` de Burp/ZAP) |
 | F9 | Más invariantes verificables en los tres labs (p. ej. crAPI mechanic_report BOLA), cada una validada y sin falsos positivos; actualizar las tablas de resultados | hecho (crAPI: BOLA en `mechanic_report`, report_id fijo del seed del admin; el motor ahora envía query params propios; reproducido 2 veces, 0 falsos positivos. Juice Shop y VAmPI sin invariantes nuevas) |
 | F10 | Pulido de informes: resumen ejecutivo por severidad en HTML y un índice; sin romper la redacción | hecho |
@@ -39,12 +39,13 @@ servidor sí exige): eso evita falsos positivos. Validado con tests determinista
 en `tests/test_phase2.py` (`test_declared_flow_bypass_detected`,
 `test_declared_flow_no_fp_when_order_enforced`).
 
-Queda pendiente la otra mitad: un objetivo de laboratorio con un fallo de orden
-real que reproducir. En crAPI el flujo pedido → devolución sí hace cumplir el
-orden (un pedido nuevo nace `delivered`, `return_order` lo pasa a `return pending`
-y repetirlo da 400), así que no sirve. Cuando se identifique un lab con el fallo,
-basta añadir la invariante `flow_order` con `requests` y validarla con
-`make test-lab`.
+Objetivo de laboratorio: Juice Shop coloca el pedido sin pasar por el pago. La
+invariante `checkout-requires-payment` (en `invariants/juice-shop.yaml`) declara
+el flujo `POST /api/Cards` → `POST /rest/basket/{id}/checkout`; al saltarse el
+primer paso, el checkout sigue devolviendo 200 y persiste el pedido con
+`paymentId`/`addressId` nulos. crAPI no servía: su flujo pedido → devolución sí
+hace cumplir el orden (un pedido nace `delivered`, `return_order` lo pasa a
+`return pending` y repetirlo da 400).
 
 ## Plan por fases
 
@@ -190,20 +191,23 @@ Mismos laboratorios, tras `make lab-reset` (estado fresco). Cifras de
 |----------|-------------------|------------------|------------------|------------|--------|
 | VAmPI | 6 | 1 mass assignment (`POST /users/v1/register` con `admin:true`) | 0 | 93 | 4.8 s |
 | crAPI | 7 | 1 carrera (`apply_coupon`: 15-30 de 30 aplican el cupón, crédito ×N) | 0 | 183 | 6.1 s |
+| Juice Shop | 4 | 1 valor fuera de rango (`PUT /api/BasketItems/{id}`, cantidad negativa) · 1 salto de flujo (`POST /rest/basket/{id}/checkout`: pedido sin pago) | 0 | ~35 | ~2 s |
 
-Los checks `values` y `flows` están implementados y probados de forma
-determinista en `tests/test_phase2.py` (detección y ausencia de falsos
-positivos, incluida la confirmación de `field_range` releyendo la respuesta
-del PUT, igual que haría Juice Shop). No se fuerzan contra estos laboratorios:
+Los cuatro checks (`access`, `mass_assignment`, `values`, `flows`) están
+probados de forma determinista en `tests/test_phase2.py` (detección y ausencia
+de falsos positivos) y, además, forzados contra los laboratorios reales:
 
-- **values**: Juice Shop sí tiene el fallo (`PUT /api/BasketItems/{id}` acepta
-  `quantity` negativa, verificado a mano). Pero su endpoint de alta rechaza
-  re-postear el mismo `ProductId`, así que el baseline colisiona con la
-  mutación; y el `PUT` correcto necesita el id de un item concreto que no se
-  conoce de antemano. Queda como mejora: capturar el id en un `fixture` y
-  pasarlo a la prueba de valores.
-- **flows**: ninguno de los tres labs tiene un flujo multistep reseteable
-  limpio con el que forzar saltos/reordenaciones de forma reproducible.
+- **values**: Juice Shop acepta `quantity` negativa en `PUT /api/BasketItems/{id}`.
+  Un `fixture` captura el id de una línea existente de la cesta (`(ProductId,
+  BasketId)` es único, así que se reutiliza en vez de re-postear) y la prueba lo
+  usa; el valor malo se confirma releyendo la cantidad guardada.
+- **flows**: Juice Shop coloca el pedido sin pasar por el pago. La invariante
+  `checkout-requires-payment` declara el flujo `registrar pago → checkout` con
+  pasos `requests` (sin HAR): al saltarse el paso de pago, `POST
+  /rest/basket/{id}/checkout` sigue devolviendo 200 y crea el pedido
+  (`paymentId`/`addressId` nulos). Usa el usuario `bender` (el checkout vacía la
+  cesta y así no interfiere con el check `values`, que prueba la de `jim`).
+  Reproducido en dos ejecuciones seguidas, 0 falsos positivos.
 
 ## Decisiones (Fase 3)
 

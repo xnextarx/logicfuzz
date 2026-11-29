@@ -5,7 +5,7 @@
 target: juice-shop
 openapi: openapi.json
 invariants: ../../invariants/juice-shop.yaml
-checks: [access, values]
+checks: [access, values, flows]
 
 users:
   - name: jim

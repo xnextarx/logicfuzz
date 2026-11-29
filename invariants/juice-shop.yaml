@@ -14,6 +14,26 @@ invariants:
     description: El listado completo de usuarios es una función de administración.
 
 
+  - id: checkout-requires-payment
+    rule: flow_order
+    endpoints: ["POST /rest/basket/{id}/checkout"]
+    actor: bender                              # el checkout vacía la cesta: usamos bender (bid 3),
+                                               # no jim, para no tocar la cesta que prueba 'values'
+    steps:
+      - "POST /api/Cards"                      # registrar un método de pago
+      - "POST /rest/basket/{id}/checkout"      # colocar el pedido
+    requests:
+      - method: POST
+        path: /api/Cards
+        json: {fullName: Bender, cardNum: 4111111111111111, expMonth: 12, expYear: 2099}
+      - method: POST
+        path: /rest/basket/3/checkout          # bid de bender; estable en contenedor recién arrancado
+        json: {}
+    severity: high
+    description: >
+      El pago debe preceder a la compra. Juice Shop coloca el pedido sin pasar
+      por el paso de pago (el pedido queda con paymentId/addressId nulos).
+
   - id: basket-quantity-positive
     rule: field_range
     endpoints: ["PUT /api/BasketItems/{id}"]
