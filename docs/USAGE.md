@@ -121,12 +121,31 @@ Reglas disponibles:
 | `owner_only` | Solo el propietario accede al objeto (BOLA/IDOR) | `roles` exentos |
 | `role_required` | Solo ciertos roles invocan el endpoint (BFLA) | `roles` |
 | `auth_required` | Sin credenciales debe fallar | — |
-| `readonly_fields` | El cliente no puede fijar estos campos (mass assignment) | `fields`, `probe`, `verify_login` |
+| `readonly_fields` | El cliente no puede fijar estos campos (mass assignment) | `fields`, `probe`, `verify_login` (con `id_from` opcional) |
 | `field_range` | Un campo debe estar en `[min, max]` | `field`, `min`, `max`, `check`, `check_field` |
 | `single_use` | La acción no debe aplicarse dos veces (carrera) | `probe`, `success_marker`, `check`, `check_field` |
 | `flow_order` | Los pasos deben ir en orden, sin saltos | `steps` (≥2), `requests` (opcional) |
 
 `endpoints` admite comodines (`GET /admin/*`) y `*` para cualquier método.
+
+Para `readonly_fields`, `verify_login` confirma el efecto iniciando sesión como
+la entidad recién creada y releyendo un campo (no se fía del eco del alta). Si
+el recurso solo se relee por su id (p. ej. `GET /api/Users/{{id}}`), añade
+`id_from` con la ruta del id en la respuesta del alta; se sustituye en `{{id}}`
+del `check`:
+
+```yaml
+- id: register-not-admin
+  rule: readonly_fields
+  endpoints: ["POST /api/Users"]
+  fields: [role]
+  probe: {email: "lf_{{uid}}@lab.test", password: "Lf-{{uid}}-1"}
+  verify_login:
+    login: {path: /rest/user/login, json: {email: "lf_{{uid}}@lab.test", password: "Lf-{{uid}}-1"}, token_path: authentication.token}
+    check: "GET /api/Users/{{id}}"
+    field: data.role
+    id_from: data.id
+```
 
 ## Checks (`checks:` en la config)
 

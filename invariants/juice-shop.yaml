@@ -46,3 +46,22 @@ invariants:
       json: {quantity: 2}
     severity: medium
     description: La cantidad de una línea de la cesta debe ser positiva (Juice Shop acepta valores negativos).
+
+  - id: register-not-admin
+    rule: readonly_fields
+    endpoints: ["POST /api/Users"]
+    fields: [role]
+    severity: critical
+    description: >
+      Un usuario no debe poder registrarse como administrador. Juice Shop acepta
+      el campo 'role' en el alta y lo persiste, dando una cuenta con privilegios
+      de admin (escalada por mass assignment).
+    probe: {email: "lf_{{uid}}@lab.test", password: "Lf-{{uid}}-1"}
+    verify_login:
+      login:
+        path: /rest/user/login
+        json: {email: "lf_{{uid}}@lab.test", password: "Lf-{{uid}}-1"}
+        token_path: authentication.token
+      check: "GET /api/Users/{{id}}"   # la cuenta nueva relee su propio registro
+      field: data.role
+      id_from: data.id

@@ -123,6 +123,70 @@ async def test_no_mass_assignment_when_server_ignores_field():
     assert found == []
 
 
+class SignupByIdApp:
+    """El alta devuelve un id; el rol solo se relee en GET /users/{id} (no hay /me)."""
+
+    def __init__(self, honor_role=True):
+        self.users = {}  # id -> {username, password, role}
+        self.by_name = {}
+        self.honor_role = honor_role
+
+    def __call__(self, request):
+        path = request.url.path
+        body = json.loads(request.content or b"{}")
+        if path == "/signup":
+            role = body.get("role", "user") if self.honor_role else "user"
+            uid = len(self.users) + 1
+            self.users[uid] = {
+                "username": body["username"],
+                "password": body["password"],
+                "role": role,
+            }
+            self.by_name[body["username"]] = uid
+            return httpx.Response(201, json={"id": uid, "status": "ok"})
+        if path == "/login":
+            uid = self.by_name.get(body["username"])
+            u = self.users.get(uid)
+            if u and u["password"] == body["password"]:
+                return httpx.Response(200, json={"token": f"t-{uid}"})
+            return httpx.Response(401)
+        if path.startswith("/users/"):
+            uid = int(path.rsplit("/", 1)[1])
+            return httpx.Response(200, json={"role": self.users.get(uid, {}).get("role")})
+        return httpx.Response(404)
+
+
+MASS_INV_ID = Invariant(
+    id="signup-no-admin-byid",
+    rule="readonly_fields",
+    endpoints=["POST /signup"],
+    fields=["role"],
+    probe={"username": "u_{{uid}}", "password": "p_{{uid}}"},
+    verify_login={
+        "login": {
+            "path": "/login",
+            "json": {"username": "u_{{uid}}", "password": "p_{{uid}}"},
+            "token_path": "token",
+        },
+        "check": "GET /users/{{id}}",
+        "field": "role",
+        "id_from": "id",
+    },
+)
+
+
+async def test_mass_assignment_reads_back_by_created_id():
+    async with client(SignupByIdApp(honor_role=True)) as c:
+        found = await values.check_mass_assignment(c, "http://localhost:8888", MASS_INV_ID, ANON)
+    assert len(found) == 1 and found[0].kind == "MASS_ASSIGNMENT"
+
+
+async def test_no_mass_assignment_byid_when_server_ignores_field():
+    async with client(SignupByIdApp(honor_role=False)) as c:
+        found = await values.check_mass_assignment(c, "http://localhost:8888", MASS_INV_ID, ANON)
+    assert found == []
+
+
 # --- field range --------------------------------------------------------------
 
 

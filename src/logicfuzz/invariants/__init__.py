@@ -38,8 +38,11 @@ class VerifyLogin(BaseModel):
     """Cómo confirmar un mass assignment que crea una entidad con sesión propia."""
 
     login: dict  # LoginSpec: {path, json, token_path, method?}
-    check: str  # "GET /me"
+    check: str  # "GET /me", o "GET /api/Users/{{id}}" si se usa id_from
     field: str  # ruta con puntos; se compara con el valor inyectado
+    id_from: str | None = (
+        None  # ruta con puntos para sacar el id del recurso creado; va a {{id}} en check
+    )
 
 
 class Invariant(BaseModel):

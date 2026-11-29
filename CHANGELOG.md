@@ -7,6 +7,10 @@ publicación en PyPI.
 ## [Sin publicar]
 
 ### Añadido
+- Invariante validada en Juice Shop: `register-not-admin` (alta con `role: admin`,
+  escalada por mass assignment), reproducida y sin falsos positivos.
+- `readonly_fields`: `verify_login` admite `id_from` para releer el recurso creado
+  por su id (`check: "GET /api/Users/{{id}}"`).
 - Resumen de consola con marca NUEVO/conocido por hallazgo al usar `--baseline`.
 - Errores claros al cargar invariantes inválidas (nombran el id; salida con código 2).
 - Subcomando `logicfuzz render report.json`: regenera HTML y SARIF desde un informe guardado, sin tocar el objetivo.

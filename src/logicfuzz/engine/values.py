@@ -46,7 +46,12 @@ def _probe_body(inv: Invariant, uid: str) -> dict[str, Any] | None:
 
 
 async def _reads_back(
-    client: httpx.AsyncClient, base_url: str, inv: Invariant, uid: str, session: Session
+    client: httpx.AsyncClient,
+    base_url: str,
+    inv: Invariant,
+    uid: str,
+    session: Session,
+    created: Any = None,
 ) -> Any:
     """Lee el campo de verificación tras una creación, iniciando sesión como la entidad nueva."""
     if inv.verify_login is not None:
@@ -70,6 +75,15 @@ async def _reads_back(
             return None
         new_session = session_for(_bearer_user(), str(token))
         cm, cp = split_endpoint(vl.check)
+        if vl.id_from is not None:
+            rid = (
+                dig(created.response.json_body(), vl.id_from)
+                if created and created.response
+                else None
+            )
+            if rid is None:
+                return None  # sin id no podemos releer el recurso: no afirmamos nada
+            cp = cp.replace("{{id}}", str(rid))
         ex = await send(client, HttpRequest(method=cm, url=base_url + cp), new_session)
         return dig(ex.response.json_body(), vl.field) if ex.response else None
     if inv.check is not None:
@@ -100,7 +114,7 @@ async def check_mass_assignment(
             created = await send(client, req, actor)
             if created.response is None or not is_success(created.response.status):
                 continue
-            got = await _reads_back(client, base_url, inv, uid, actor)
+            got = await _reads_back(client, base_url, inv, uid, actor, created)
             if got is not None and _matches(got, mut.value):
                 created.note = mut.note
                 findings.append(
