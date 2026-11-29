@@ -41,6 +41,7 @@ EXPECTED = {
         ("VALUE_MANIPULATION", "PUT /api/BasketItems/{id}"),
         ("FLOW_BYPASS", "POST /rest/basket/{id}/checkout"),
         ("MASS_ASSIGNMENT", "POST /api/Users"),
+        ("BOLA", "GET /api/BasketItems/{id}"),
     },
 }
 # Solo aparecen la primera vez tras make lab-reset: cambian estado y no se

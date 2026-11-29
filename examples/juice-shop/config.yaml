@@ -16,6 +16,9 @@ users:
       token_path: authentication.token
     objects:
       id: "2"
+      # {id} en /api/BasketItems es la línea de la cesta, no la cesta: se acota
+      # a esa operación para no chocar con el {id} de /rest/basket/{id}.
+      "id@GET /api/BasketItems/{id}": {from: "GET /rest/basket/2", path: data.Products.0.BasketItem.id}
     fixtures:
       # Línea de la cesta de jim (id 2) sobre la que probar cantidades.
       # Se reutiliza una existente: (ProductId, BasketId) es único y un

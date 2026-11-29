@@ -60,23 +60,45 @@ def from_openapi(
     envían. Sin parámetros de ruta ni de query no hay objeto propio, así que basta un usuario por
     rol. ``wanted`` limita a los endpoints que alguna invariante cubre, para
     no lanzar tráfico sin sentido.
+
+    Un objeto puede acotarse a una operación con la clave ``"param@METODO /ruta"``
+    (p. ej. cuando ``{id}`` significa cosas distintas en dos endpoints). Si algún
+    usuario acota un parámetro para una operación, el valor pelado deja de valer
+    ahí: así los demás usuarios no entran con un id que no corresponde.
     """
+    scoped = {
+        (key.split("@", 1)[1], key.split("@", 1)[0])
+        for values in objects.values()
+        for key in values
+        if "@" in key
+    }
+
+    def value_of(values: dict[str, str], param: str, op_key: str) -> str | None:
+        if (sk := f"{param}@{op_key}") in values:
+            return values[sk]
+        if (op_key, param) in scoped:
+            return None  # acotado para esta operación: el valor pelado no aplica
+        return values.get(param)
+
     actions = []
     for op in ops:
         if wanted is not None and op.key not in wanted:
             continue
         roles_seen: set[str] = set()
         for user, values in objects.items():
-            if not all(p in values for p in op.path_params):
+            resolved = {p: value_of(values, p, op.key) for p in op.path_params}
+            if any(v is None for v in resolved.values()):
                 continue
-            query = {q: values[q] for q in op.query_params if q in values}
+            query = {
+                q: v for q in op.query_params if (v := value_of(values, q, op.key)) is not None
+            }
             if not op.path_params and not query:
                 if roles[user] in roles_seen:
                     continue
                 roles_seen.add(roles[user])
             path = op.path
             for p in op.path_params:
-                path = path.replace("{" + p + "}", values[p])
+                path = path.replace("{" + p + "}", resolved[p])
             if query:
                 path += "?" + urlencode(query)
             body = example_body(op.request_schema)

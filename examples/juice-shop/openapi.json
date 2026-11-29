@@ -44,6 +44,21 @@
         ]
       }
     },
+    "/api/BasketItems/{id}": {
+      "get": {
+        "operationId": "getBasketItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
     "/api/Users": {
       "get": {
         "operationId": "listUsers"

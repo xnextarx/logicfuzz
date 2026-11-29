@@ -78,7 +78,7 @@ solo cuenta si se reproduce; se mide la tasa de falsos positivos.
 |----------|-----------|------------------|------------|--------|
 | VAmPI | 6 (3 BOLA, 1 BFLA, 1 acceso sin auth, 1 mass assignment) | 0 | 93 | ~5 s |
 | crAPI | 9 (3 BOLA, 2 BFLA, 2 acceso sin auth, 1 cantidad negativa en `POST /workshop/api/shop/orders`, 1 carrera) | 0 | ~190 | ~6 s |
-| Juice Shop | 5 (1 BOLA de cesta, 1 BFLA en `/api/Users`, 1 cantidad negativa en `PUT /api/BasketItems/{id}`, 1 pedido sin pago en `POST /rest/basket/{id}/checkout`, 1 alta como admin en `POST /api/Users`) | 0 | ~42 | ~2 s |
+| Juice Shop | 6 (1 BOLA de cesta, 1 BOLA de línea de cesta en `GET /api/BasketItems/{id}`, 1 BFLA en `/api/Users`, 1 cantidad negativa en `PUT /api/BasketItems/{id}`, 1 pedido sin pago en `POST /rest/basket/{id}/checkout`, 1 alta como admin en `POST /api/Users`) | 0 | ~48 | ~2 s |
 
 Detalle, reproducción y matices en [`HANDOFF.md`](HANDOFF.md).
 

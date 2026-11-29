@@ -96,7 +96,20 @@ users:
 - `scheme`: `bearer` (defecto), `header:X-Api-Key` o `cookie:nombre`.
 - `token:` fijo en vez de `login:` si ya tienes el token.
 - `objects`: valores literales o leídos de una respuesta propia:
-  `{from: "GET /me", path: "data.id"}`.
+  `{from: "GET /me", path: "data.id"}`. Si un mismo nombre de parámetro
+  significa cosas distintas en dos endpoints (p. ej. `{id}` es la cesta en
+  `/rest/basket/{id}` pero la línea en `/api/BasketItems/{id}`), acota el objeto
+  a una operación con la clave `"param@METODO /ruta"`:
+
+  ```yaml
+  objects:
+    id: "2"                                    # por defecto para {id}
+    "id@GET /api/BasketItems/{id}":            # solo para esa operación
+      {from: "GET /rest/basket/2", path: data.Products.0.BasketItem.id}
+  ```
+
+  Cuando algún usuario acota un parámetro para una operación, el valor pelado
+  deja de aplicarse ahí, así ningún otro usuario entra con un id que no es suyo.
 - `setup:` (nivel raíz) se ejecuta una vez antes de todo (p. ej.
   `GET /createdb` resetea VAmPI). `fixtures:` por usuario se ejecutan tras su
   login (crear los objetos que luego se prueban). Un fixture puede capturar

@@ -145,6 +145,27 @@ def test_from_openapi_sends_owned_query_param():
     ]
 
 
+def test_from_openapi_scoped_object_per_operation():
+    # {id} significa cosas distintas en dos endpoints; se acota por operación.
+    ops = [
+        Operation(method="GET", path="/basket/{id}", path_params=["id"]),
+        Operation(method="GET", path="/items/{id}", path_params=["id"]),
+    ]
+    objects = {
+        "jim": {"id": "2", "id@GET /items/{id}": "12"},
+        "bob": {"id": "3"},
+    }
+    roles = {"jim": "user", "bob": "user"}
+    actions = from_openapi(ops, "http://h", objects, roles)
+    urls = sorted((a.owner, a.request.url) for a in actions)
+    # /basket usa el id pelado de ambos; /items solo el acotado de jim (bob queda fuera).
+    assert urls == [
+        ("bob", "http://h/basket/3"),
+        ("jim", "http://h/basket/2"),
+        ("jim", "http://h/items/12"),
+    ]
+
+
 def test_actions_order_puts_delete_last():
     ops = [Operation(method=m, path="/x") for m in ("DELETE", "GET", "PUT")]
     actions = dedupe_and_order(from_openapi(ops, "http://h", {"a": {}}, {"a": "user"}))

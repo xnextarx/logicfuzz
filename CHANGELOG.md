@@ -7,6 +7,11 @@ publicación en PyPI.
 ## [Sin publicar]
 
 ### Añadido
+- Invariante validada en Juice Shop: `basket-item-owner-only` (BOLA en
+  `GET /api/BasketItems/{id}`: un usuario lee la línea de cesta de otro),
+  reproducida y sin falsos positivos.
+- Objetos de usuario acotables por operación (`"param@METODO /ruta"`), para
+  cuando un mismo parámetro significa cosas distintas en dos endpoints.
 - Invariante validada en Juice Shop: `register-not-admin` (alta con `role: admin`,
   escalada por mass assignment), reproducida y sin falsos positivos.
 - `readonly_fields`: `verify_login` admite `id_from` para releer el recurso creado

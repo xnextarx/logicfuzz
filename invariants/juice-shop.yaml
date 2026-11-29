@@ -6,6 +6,16 @@ invariants:
     severity: high
     description: La cesta de la compra solo la ve su dueño (IDOR clásico de Juice Shop).
 
+  - id: basket-item-owner-only
+    rule: owner_only
+    endpoints: ["GET /api/BasketItems/{id}"]
+    roles: [admin]           # un admin puede ver cualquier línea; un usuario no
+    severity: high
+    description: >
+      Una línea de la cesta (`GET /api/BasketItems/{id}`) solo la ve su dueño.
+      Juice Shop deja leer la de cualquier usuario por id (BOLA distinto del de
+      `/rest/basket/{id}`: expone ProductId, BasketId y cantidad ajenos).
+
   - id: user-list-admin-only
     rule: role_required
     roles: [admin]
