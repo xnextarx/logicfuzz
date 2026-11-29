@@ -118,6 +118,10 @@ def write_reports(result: Any, out_dir: Path, formats: tuple[str, ...] = ("json"
         from .junit import to_junit
 
         written.append(_write_text(to_junit(result.findings), out_dir / "report.junit.xml"))
+    if "md" in formats:
+        from .markdown import to_markdown
+
+        written.append(_write_text(to_markdown(result.findings), out_dir / "report.md"))
     return written
 
 
@@ -164,4 +168,8 @@ def render_reports(data: dict[str, Any], out_dir: Path, formats: tuple[str, ...]
         written.append(
             _write_text(to_junit(findings_from_report(data)), out_dir / "report.junit.xml")
         )
+    if "md" in formats:
+        from .markdown import to_markdown
+
+        written.append(_write_text(to_markdown(findings_from_report(data)), out_dir / "report.md"))
     return written

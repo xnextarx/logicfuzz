@@ -7,6 +7,8 @@ publicación en PyPI.
 ## [Sin publicar]
 
 ### Añadido
+- Informe Markdown (`--format md` → `report.md`): tabla de hallazgos y
+  reproducción en curl con `${LF_TOKEN_*}`, para PR/issue. Sin secretos.
 - `logicfuzz diff <base.json> <nuevo.json> [--format text|md]`: lista hallazgos
   nuevos, resueltos y cambios de confianza por huella. Sin red ni secretos.
 - Salida JUnit XML (`--format junit` → `report.junit.xml`): cada hallazgo es un

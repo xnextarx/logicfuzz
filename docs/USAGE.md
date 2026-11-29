@@ -37,10 +37,11 @@ Flags útiles:
 - `--max-rate N`: tope global de peticiones por segundo (además del de cada
   objetivo).
 - `--i-have-authorization`: necesario si el objetivo parece producción.
-- `--format json,html,sarif,junit`: formatos del informe. `sarif` para GitHub
+- `--format json,html,sarif,junit,md`: formatos del informe. `sarif` para GitHub
   code scanning; `junit` (`report.junit.xml`) para pipelines que leen informes
   de pruebas (GitLab CI, Jenkins, CircleCI, Azure): cada hallazgo es un
-  `testcase` fallido. Ninguno incluye cabeceras, cuerpos ni curl.
+  `testcase` fallido; `md` (`report.md`) es una tabla más la reproducción en
+  curl, para pegar en un PR o issue. Ninguno incluye cabeceras, cuerpos ni curl.
 - `--fail-on`: nivel que hace salir con código 1, para usar como gate en CI.
   `any` (por defecto) falla con cualquier hallazgo; `high` solo con `high` o
   `critical`; `none` nunca falla (deja el gate al SARIF). Niveles: `any`,

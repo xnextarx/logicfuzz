@@ -93,7 +93,7 @@ async def test_har_entries_for_other_hosts_are_ignored(cfg, targets, tmp_path):
 async def test_reports_contain_curl_and_no_tokens(cfg, targets, tmp_path):
     result = await runner.run(cfg, targets, transport=ToyShop().transport())
     # Ningún formato debe filtrar secretos.
-    paths = write_reports(result, tmp_path / "out", ("json", "html", "sarif", "junit"))
+    paths = write_reports(result, tmp_path / "out", ("json", "html", "sarif", "junit", "md"))
     text = "".join(p.read_text() for p in paths)
     assert "tok-alice" not in text and "tok-bob" not in text and "pw-a" not in text
     data = json.loads((tmp_path / "out" / "report.json").read_text())
@@ -110,6 +110,17 @@ async def test_junit_report_structure(cfg, targets, tmp_path):
     assert xml.startswith("<?xml")
     assert f'failures="{n}"' in xml
     assert xml.count("<testcase ") == n and xml.count("<failure ") == n
+
+
+async def test_markdown_report_structure(cfg, targets, tmp_path):
+    result = await runner.run(cfg, targets, transport=ToyShop().transport())
+    write_reports(result, tmp_path / "out", ("md",))
+    md = (tmp_path / "out" / "report.md").read_text()
+    n = len(result.findings)
+    assert n > 0
+    assert md.count("\n## ") == n
+    assert "| Severidad |" in md and "curl " in md and "${LF_TOKEN_" in md
+    assert "tok-alice" not in md and "tok-bob" not in md and "pw-a" not in md
 
 
 def test_policy_is_not_widened_by_config(cfg):
