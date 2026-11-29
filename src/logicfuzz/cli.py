@@ -140,6 +140,24 @@ def render(
 
 
 @app.command()
+def diff(
+    base: Path = typer.Argument(..., exists=True, dir_okay=False),
+    new: Path = typer.Argument(..., exists=True, dir_okay=False),
+    fmt: str = typer.Option("text", "--format", help="text|md"),
+) -> None:
+    """Compara dos report.json: hallazgos nuevos, resueltos y cambios de confianza."""
+    from .diff import diff_findings, render_diff
+    from .report import findings_from_report
+
+    try:
+        old, cur = (findings_from_report(json.loads(p.read_text())) for p in (base, new))
+    except (ValueError, KeyError, TypeError, ValidationError) as exc:
+        log.error("report.json inválido: %s", _short(exc))
+        raise typer.Exit(2) from exc
+    typer.echo(render_diff(diff_findings(old, cur), fmt), nl=False)
+
+
+@app.command()
 def suggest(
     openapi: Path = typer.Option(..., "--openapi", exists=True, dir_okay=False),
     out: Path = typer.Option(Path("invariants/suggested.yaml"), "--out", "-o"),

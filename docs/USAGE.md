@@ -255,3 +255,9 @@ Para aceptar un cambio, regenera la línea base:
 uv run logicfuzz run -c examples/vampi/config.yaml \
   --baseline ci/baseline-vampi.json --write-baseline
 ```
+
+## Comparar informes
+
+`logicfuzz diff base.json nuevo.json [--format md]` lista los hallazgos nuevos,
+resueltos y los cambios de confianza entre dos `report.json` (por huella).
+Complementa a `--baseline`, que decide pasa/falla.

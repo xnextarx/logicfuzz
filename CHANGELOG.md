@@ -7,6 +7,8 @@ publicación en PyPI.
 ## [Sin publicar]
 
 ### Añadido
+- `logicfuzz diff <base.json> <nuevo.json> [--format text|md]`: lista hallazgos
+  nuevos, resueltos y cambios de confianza por huella. Sin red ni secretos.
 - Salida JUnit XML (`--format junit` → `report.junit.xml`): cada hallazgo es un
   `testcase` fallido, para pipelines que leen informes de pruebas (GitLab CI,
   Jenkins, CircleCI, Azure). Sin cabeceras, cuerpos ni curl.
