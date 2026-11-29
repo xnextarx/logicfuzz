@@ -92,7 +92,8 @@ async def test_har_entries_for_other_hosts_are_ignored(cfg, targets, tmp_path):
 
 async def test_reports_contain_curl_and_no_tokens(cfg, targets, tmp_path):
     result = await runner.run(cfg, targets, transport=ToyShop().transport())
-    paths = write_reports(result, tmp_path / "out")
+    # Los tres formatos, incluido SARIF, no deben filtrar secretos.
+    paths = write_reports(result, tmp_path / "out", ("json", "html", "sarif"))
     text = "".join(p.read_text() for p in paths)
     assert "tok-alice" not in text and "tok-bob" not in text and "pw-a" not in text
     data = json.loads((tmp_path / "out" / "report.json").read_text())
