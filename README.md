@@ -67,6 +67,7 @@ open reports/vampi/report.html
 | `mass_assignment` | `readonly_fields` | el cliente fija campos privilegiados |
 | `values` | `field_range` | el servidor acepta valores fuera de rango |
 | `race` | `single_use` | una acción de un solo uso se aplica varias veces |
+| `flows` | `state_transition` | se acepta una transición de estado no declarada |
 | `flows` | `flow_order` | se puede saltar o reordenar un paso del flujo |
 
 ## Resultados sobre los laboratorios

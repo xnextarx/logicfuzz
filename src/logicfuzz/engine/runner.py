@@ -316,6 +316,19 @@ async def run_phase2(ctx: Context) -> list[Finding]:
             findings += await flows.check_flow(
                 client, inv, steps, actor or anonymous_session(), reset
             )
+        for inv in ctx.invariants.by_rule("state_transition"):
+            actor = inv.actor or next(iter(ctx.variables), None)
+            if actor is None or actor not in ctx.sessions:
+                log.info("%s: sin actor para la máquina de estados", inv.id)
+                continue
+            captured = ctx.variables.get(actor, {})
+            setup = [RequestSpec.model_validate(fill_vars(r, captured)) for r in inv.setup]
+            trans = [
+                RequestSpec.model_validate(fill_vars(t.request, captured)) for t in inv.transitions
+            ]
+            findings += await flows.check_state_machine(
+                client, base, inv, setup, trans, ctx.sessions[actor], reset
+            )
     return findings
 
 

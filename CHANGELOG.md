@@ -7,6 +7,9 @@ publicación en PyPI.
 ## [Sin publicar]
 
 ### Añadido
+- Regla `state_transition`: se declaran `initial`, `setup` y `transitions`
+  (`from`/`to`/`request`); prueba cada transición no declarada desde cada
+  estado alcanzable (p. ej. pagar dos veces) y reporta `FLOW_BYPASS`.
 - `logicfuzz explain <report.json> [--id HUELLA]`: explica en claro la regla
   violada, los actores implicados y por qué cuenta como fallo. Sin red ni secretos.
 - Informe Markdown (`--format md` → `report.md`): tabla de hallazgos y

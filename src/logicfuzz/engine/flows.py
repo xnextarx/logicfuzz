@@ -200,3 +200,56 @@ def _finding(inv: Invariant, evidence: str, steps: list[Exchange]) -> Finding:
         steps=steps,
         reproduced=1,
     )
+
+
+def reachable_paths(inv: Invariant) -> dict[str, list[int]]:
+    """Camino más corto (índices de transiciones legales) desde ``initial`` a cada estado."""
+    paths: dict[str, list[int]] = {inv.initial: []}
+    queue = [inv.initial]
+    for state in queue:
+        for i, t in enumerate(inv.transitions):
+            if state in t.src and t.dst not in paths:
+                paths[t.dst] = [*paths[state], i]
+                queue.append(t.dst)
+    return paths
+
+
+async def check_state_machine(
+    client: httpx.AsyncClient,
+    base_url: str,
+    inv: Invariant,
+    setup: list[RequestSpec],
+    transitions: list[RequestSpec],
+    session: Session,
+    reset: Reset | None = None,
+) -> list[Finding]:
+    """Prueba cada transición no declarada desde cada estado alcanzable.
+
+    Para cada par (estado, transición ilegal) crea un recurso fresco, lo lleva
+    al estado por el camino legal más corto e intenta la transición. Si el
+    camino legal no se completa con 2xx no se puede afirmar nada y se omite.
+    """
+    plan = [_Step(label="setup", spec=s, base_url=base_url) for s in setup]
+    plan += [
+        _Step(label=t.name, spec=s, base_url=base_url)
+        for t, s in zip(inv.transitions, transitions, strict=True)
+    ]
+    k = len(setup)
+    findings = []
+    for state, path in reachable_paths(inv).items():
+        for i, t in enumerate(inv.transitions):
+            if state in t.src:
+                continue
+            if reset is not None:
+                await reset()
+            order = [*range(k), *(k + j for j in path), k + i]
+            exchanges, complete = await _run(client, plan, order, session)
+            if not complete or not _path_ok(exchanges[k:-1]) or not _last_ok(exchanges):
+                continue
+            evidence = f"«{t.name}» se acepta estando en el estado «{state}»"
+            findings.append(_finding(inv, evidence, exchanges))
+    return findings
+
+
+def _path_ok(exchanges: list[Exchange]) -> bool:
+    return all(e.response is not None and is_success(e.response.status) for e in exchanges)

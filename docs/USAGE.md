@@ -141,6 +141,7 @@ Reglas disponibles:
 | `readonly_fields` | El cliente no puede fijar estos campos (mass assignment) | `fields`, `probe`, `verify_login` (con `id_from` opcional) |
 | `field_range` | Un campo debe estar en `[min, max]` | `field`, `min`, `max`, `check`, `check_field` |
 | `single_use` | La acción no debe aplicarse dos veces (carrera) | `probe`, `success_marker`, `check`, `check_field` |
+| `state_transition` | Solo valen las transiciones declaradas entre estados | `initial`, `transitions` (`name`, `from`, `to`, `request`), `setup` |
 | `flow_order` | Los pasos deben ir en orden, sin saltos | `steps` (≥2), `requests` (opcional) |
 
 `endpoints` admite comodines (`GET /admin/*`) y `*` para cualquier método.

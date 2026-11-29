@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from logicfuzz.engine.split import split_endpoint
 from logicfuzz.model import Severity
@@ -28,6 +28,7 @@ Rule = Literal[
     "role_required",  # solo los roles listados pueden invocar el endpoint
     "auth_required",  # sin credenciales debe fallar
     "flow_order",  # los pasos deben ocurrir en este orden, sin saltarse ninguno
+    "state_transition",  # solo se permiten las transiciones declaradas entre estados
     "single_use",  # la acción no debe tener efecto dos veces (repetición o carrera)
     "field_range",  # un campo de entrada debe estar en [min, max]
     "readonly_fields",  # el cliente no debe poder fijar estos campos
@@ -43,6 +44,17 @@ class VerifyLogin(BaseModel):
     id_from: str | None = (
         None  # ruta con puntos para sacar el id del recurso creado; va a {{id}} en check
     )
+
+
+class Transition(BaseModel):
+    """Transición permitida de un state_transition: ``request`` lleva de ``src`` a ``dst``."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    name: str
+    src: list[str] = Field(alias="from", min_length=1)
+    dst: str = Field(alias="to")
+    request: dict
 
 
 class Invariant(BaseModel):
@@ -69,6 +81,11 @@ class Invariant(BaseModel):
     # flow_order sin HAR: un paso por petición (RequestSpec), encadenando
     # {{variables}} capturadas de pasos anteriores. Mismo orden que 'steps'.
     requests: list[dict] | None = None
+    # state_transition: ``setup`` crea un recurso fresco en el estado ``initial``
+    # (RequestSpec con capture); cada transición es una petición sobre él.
+    initial: str | None = None
+    transitions: list[Transition] = Field(default_factory=list)
+    setup: list[dict] = Field(default_factory=list)
     # Para mass assignment en endpoints de alta: tras crear, inicia sesión como
     # la entidad nueva y comprueba que el campo inyectado tomó efecto.
     verify_login: VerifyLogin | None = None
@@ -89,11 +106,32 @@ class Invariant(BaseModel):
             raise ValueError(f"{self.id}: field_range necesita 'min' o 'max'")
         if self.rule == "flow_order" and len(self.steps) < 2:
             raise ValueError(f"{self.id}: flow_order necesita al menos dos pasos")
-        if self.requests is not None and len(self.requests) != len(self.steps):
+        if self.rule == "state_transition":
+            self._check_state_machine()
+        if (
+            self.rule == "flow_order"
+            and self.requests is not None
+            and len(self.requests) != len(self.steps)
+        ):
             raise ValueError(f"{self.id}: 'requests' debe tener un paso por cada 'steps'")
         for ep in self.endpoints + self.steps:
             _split(ep)
         return self
+
+    def _check_state_machine(self) -> None:
+        if not self.initial or not self.transitions:
+            raise ValueError(f"{self.id}: state_transition necesita 'initial' y 'transitions'")
+        names = [t.name for t in self.transitions]
+        if len(set(names)) != len(names):
+            raise ValueError(f"{self.id}: nombres de transición repetidos")
+        known = {self.initial} | {t.dst for t in self.transitions}
+        for t in self.transitions:
+            unknown = set(t.src) - known
+            if unknown:
+                raise ValueError(
+                    f"{self.id}: la transición {t.name} parte de estados que nadie alcanza "
+                    f"{sorted(unknown)}"
+                )
 
     def applies_to(self, endpoint: str) -> bool:
         method, path = _split(endpoint)
